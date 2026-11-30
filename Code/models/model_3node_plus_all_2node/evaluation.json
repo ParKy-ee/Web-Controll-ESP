@@ -1,0 +1,339 @@
+{
+  "model_version": "pose-random-forest-v1",
+  "window_seconds": 1.0,
+  "sampling_hz": 20,
+  "action_windows": 4926,
+  "phase_windows": 0,
+  "action_labels": [
+    "case_extension",
+    "case_flexion",
+    "case_neutral",
+    "elbow_extension",
+    "elbow_flexion",
+    "elbow_neutral",
+    "hand_flexion",
+    "hand_neutral"
+  ],
+  "phase_labels": [],
+  "phase_model_available": false,
+  "phase_annotation_policy": "New recorder CSV phases require phase_annotation_reviewed=true; legacy CSVs without that column keep explicit phase labels",
+  "requires_calibration": false,
+  "selected_action_estimator": "random_forest",
+  "selected_phase_estimator": null,
+  "model_selection": {
+    "action": "selected by group-separated macro-F1; RF preferred on ties",
+    "phase": "grouped evaluation unavailable; RF retained as prototype"
+  },
+  "evaluation": {
+    "action_label": {
+      "random_forest": {
+        "available": true,
+        "grouped_by": "subject_id",
+        "fold_count": 4,
+        "window_count": 4926,
+        "accuracy": 0.0,
+        "macro_f1": 0.0,
+        "per_class": {
+          "case_extension": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 30
+          },
+          "case_flexion": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "case_neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "elbow_extension": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "elbow_flexion": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "elbow_neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "hand_flexion": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "hand_neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          }
+        },
+        "confusion_matrix": [
+          [
+            0,
+            5,
+            0,
+            25,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "labels": [
+          "case_extension",
+          "case_flexion",
+          "case_neutral",
+          "elbow_extension",
+          "elbow_flexion",
+          "elbow_neutral",
+          "hand_flexion",
+          "hand_neutral"
+        ]
+      },
+      "svm_rbf": {
+        "available": true,
+        "grouped_by": "subject_id",
+        "fold_count": 4,
+        "window_count": 4926,
+        "accuracy": 0.0,
+        "macro_f1": 0.0,
+        "per_class": {
+          "case_extension": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 30
+          },
+          "case_flexion": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "case_neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "elbow_extension": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "elbow_flexion": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "elbow_neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "hand_flexion": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "hand_neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          }
+        },
+        "confusion_matrix": [
+          [
+            0,
+            3,
+            0,
+            27,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "labels": [
+          "case_extension",
+          "case_flexion",
+          "case_neutral",
+          "elbow_extension",
+          "elbow_flexion",
+          "elbow_neutral",
+          "hand_flexion",
+          "hand_neutral"
+        ]
+      }
+    },
+    "phase_label": {
+      "available": false,
+      "reason": "Fewer than two explicitly annotated phase classes; phase output will remain unknown",
+      "labels": [],
+      "window_count": 0
+    }
+  },
+  "ignored_files": [],
+  "limitation": "Scores are not calibrated probabilities. Independent evaluation is unavailable wherever group-separated folds cannot cover all classes."
+}

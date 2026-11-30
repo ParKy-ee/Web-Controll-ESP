@@ -515,12 +515,12 @@ void loop() {
 #endif
 
 // Wi-Fi Configuration
-const char *WIFI_SSID = "MMm";
-const char *WIFI_PASS = "123456789";
+const char *WIFI_SSID == "Parky";
+const char *WIFI_PASS = "1212312121";
 
 // Node -> BLE -> Gateway -> local Docker Mosquitto -> subscribers.
 // Update this destination if the PC's DHCP-assigned Wi-Fi address changes.
-const char *MQTT_BROKER = "10.81.195.65";
+const char *MQTT_BROKER = "172.20.10.2";
 const uint16_t MQTT_PORT = 1883;
 const char *TOPIC_IMU = "planko/imu";
 const char *TOPIC_PAD = "planko/pad";
@@ -569,7 +569,8 @@ struct PadConfig {
   int8_t pin;
 };
 
-// Direct pad GPIO inputs are disabled so the normal Gateway only handles the 3 BLE IMU nodes.
+// Direct pad GPIO inputs are disabled so the normal Gateway only handles the 3
+// BLE IMU nodes.
 const PadConfig PAD_CONFIGS[] = {
     {"L1", -1}, {"L2", -1}, {"L3", -1}, {"L4", -1}, {"L5", -1}, {"L6", -1},
     {"L7", -1}, {"L8", -1}, {"R1", -1}, {"R2", -1}, {"R3", -1}, {"R4", -1},

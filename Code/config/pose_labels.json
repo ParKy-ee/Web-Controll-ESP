@@ -20,9 +20,13 @@
     {"id": "elbow_neutral", "label": "Forearm plank neutral"},
     {"id": "elbow_flexion", "label": "Forearm plank flexion"},
     {"id": "elbow_extension", "label": "Forearm plank extension"},
+    {"id": "elbow_lateral_left", "label": "Forearm plank lateral left"},
+    {"id": "elbow_lateral_right", "label": "Forearm plank lateral right"},
     {"id": "hand_neutral", "label": "Hand plank neutral"},
     {"id": "hand_flexion", "label": "Hand plank flexion"},
-    {"id": "hand_extension", "label": "Hand plank extension"}
+    {"id": "hand_extension", "label": "Hand plank extension"},
+    {"id": "hand_lateral_left", "label": "Hand plank lateral left"},
+    {"id": "hand_lateral_right", "label": "Hand plank lateral right"}
   ],
   "mount_sites": {
     "wrist": {

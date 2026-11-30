@@ -312,7 +312,7 @@
     <section class="toolbar" aria-label="เครื่องมือและการตั้งค่า">
       <div class="field">
         <span>Broker:</span>
-        <input type="text" id="brokerHost" value="10.81.195.65" readonly style="width:165px; opacity:.8;">
+        <input type="text" id="brokerHost" value="172.20.10.2" readonly style="width:165px; opacity:.8;">
       </div>
       <div class="field">
         <span>Topic:</span>
@@ -482,11 +482,27 @@
             <label class="rec-field">Case / Action Label (ใช้ร่วมกันทุก Node)
               <select id="sharedActionLabel" aria-label="เลือก Case หรือ Action Label ร่วมกัน">
                 <option value="">เลือกท่าของ case...</option>
-                <option value="case_neutral">ท่าปกติ (neutral)</option>
-                <option value="case_flexion">ก้ม/งอ (flexion)</option>
-                <option value="case_extension">แอ่น/เหยียด (extension)</option>
-                <option value="case_lateral_left">เอียงซ้าย (lateral left)</option>
-                <option value="case_lateral_right">เอียงขวา (lateral right)</option>
+                <optgroup label="แพลงก์วางข้อศอก">
+                  <option value="elbow_neutral">วางข้อศอก · ท่าปกติ</option>
+                  <option value="elbow_flexion">วางข้อศอก · ก้ม/งอ</option>
+                  <option value="elbow_extension">วางข้อศอก · แอ่น/เหยียด</option>
+                  <option value="elbow_lateral_left">วางข้อศอก · เอียงซ้าย</option>
+                  <option value="elbow_lateral_right">วางข้อศอก · เอียงขวา</option>
+                </optgroup>
+                <optgroup label="แพลงก์วางมือ">
+                  <option value="hand_neutral">วางมือ · ท่าปกติ</option>
+                  <option value="hand_flexion">วางมือ · ก้ม/งอ</option>
+                  <option value="hand_extension">วางมือ · แอ่น/เหยียด</option>
+                  <option value="hand_lateral_left">วางมือ · เอียงซ้าย</option>
+                  <option value="hand_lateral_right">วางมือ · เอียงขวา</option>
+                </optgroup>
+                <optgroup label="ท่าทั่วไป (General Case)">
+                  <option value="case_neutral">ท่าปกติ (neutral)</option>
+                  <option value="case_flexion">ก้ม/งอ (flexion)</option>
+                  <option value="case_extension">แอ่น/เหยียด (extension)</option>
+                  <option value="case_lateral_left">เอียงซ้าย (lateral left)</option>
+                  <option value="case_lateral_right">เอียงขวา (lateral right)</option>
+                </optgroup>
               </select>
             </label>
           </div>
@@ -1897,7 +1913,7 @@
     const mqttUrlParams = new URLSearchParams(location.search);
     const requestedMqttPort = Number(mqttUrlParams.get("mqttPort") || 9001);
     const MQTT_CONFIG = Object.freeze({
-      host: mqttUrlParams.get("broker") || "10.81.195.65",
+      host: mqttUrlParams.get("broker") || "172.20.10.2",
       port: Number.isInteger(requestedMqttPort) && requestedMqttPort > 0 && requestedMqttPort <= 65535
         ? requestedMqttPort : 9001,
       path: mqttUrlParams.get("mqttPath") || "/mqtt",

@@ -2,13 +2,10 @@
   "model_version": "pose-svm-rbf-v1",
   "window_seconds": 1.0,
   "sampling_hz": 20,
-  "action_windows": 4384,
+  "action_windows": 4385,
   "phase_windows": 0,
   "action_labels": [
-    "case_extension",
-    "case_flexion",
     "case_neutral",
-    "elbow_extension",
     "elbow_neutral",
     "hand_neutral"
   ],
@@ -27,34 +24,16 @@
       "random_forest": {
         "available": true,
         "grouped_by": "subject_id",
-        "fold_count": 4,
-        "window_count": 4384,
-        "accuracy": 0.527536231884058,
-        "macro_f1": 0.11511701454775458,
+        "fold_count": 2,
+        "window_count": 4385,
+        "accuracy": 0.718816067653277,
+        "macro_f1": 0.48914141414141415,
         "per_class": {
-          "case_extension": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "support": 0
-          },
-          "case_flexion": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "support": 0
-          },
           "case_neutral": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "support": 0
-          },
-          "elbow_extension": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "support": 0
+            "precision": 0.5824175824175825,
+            "recall": 1.0,
+            "f1": 0.7361111111111112,
+            "support": 159
           },
           "elbow_neutral": {
             "precision": 0.0,
@@ -64,66 +43,30 @@
           },
           "hand_neutral": {
             "precision": 1.0,
-            "recall": 0.527536231884058,
-            "f1": 0.6907020872865275,
-            "support": 345
+            "recall": 0.5764331210191083,
+            "f1": 0.7313131313131314,
+            "support": 314
           }
         },
         "confusion_matrix": [
           [
-            0,
-            0,
-            0,
-            0,
+            159,
             0,
             0
           ],
           [
             0,
             0,
-            0,
-            0,
-            0,
             0
           ],
           [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            142,
-            0,
-            21,
-            182
+            114,
+            19,
+            181
           ]
         ],
         "labels": [
-          "case_extension",
-          "case_flexion",
           "case_neutral",
-          "elbow_extension",
           "elbow_neutral",
           "hand_neutral"
         ]
@@ -131,34 +74,16 @@
       "svm_rbf": {
         "available": true,
         "grouped_by": "subject_id",
-        "fold_count": 4,
-        "window_count": 4384,
-        "accuracy": 0.5507246376811594,
-        "macro_f1": 0.11838006230529595,
+        "fold_count": 2,
+        "window_count": 4385,
+        "accuracy": 0.7399577167019028,
+        "macro_f1": 0.4998087659233213,
         "per_class": {
-          "case_extension": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "support": 0
-          },
-          "case_flexion": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "support": 0
-          },
           "case_neutral": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "support": 0
-          },
-          "elbow_extension": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "support": 0
+            "precision": 0.5910780669144982,
+            "recall": 1.0,
+            "f1": 0.7429906542056075,
+            "support": 159
           },
           "elbow_neutral": {
             "precision": 0.0,
@@ -168,66 +93,30 @@
           },
           "hand_neutral": {
             "precision": 1.0,
-            "recall": 0.5507246376811594,
-            "f1": 0.7102803738317757,
-            "support": 345
+            "recall": 0.60828025477707,
+            "f1": 0.7564356435643564,
+            "support": 314
           }
         },
         "confusion_matrix": [
           [
-            0,
-            0,
-            0,
-            0,
+            159,
             0,
             0
           ],
           [
             0,
             0,
-            0,
-            0,
-            0,
             0
           ],
           [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            137,
-            0,
-            18,
-            190
+            110,
+            13,
+            191
           ]
         ],
         "labels": [
-          "case_extension",
-          "case_flexion",
           "case_neutral",
-          "elbow_extension",
           "elbow_neutral",
           "hand_neutral"
         ]
