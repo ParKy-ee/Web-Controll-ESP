@@ -515,12 +515,12 @@ void loop() {
 #endif
 
 // Wi-Fi Configuration
-const char *WIFI_SSID == "Parky";
-const char *WIFI_PASS = "1212312121";
+const char *WIFI_SSID = "MMm";
+const char *WIFI_PASS = "123456789";
 
 // Node -> BLE -> Gateway -> local Docker Mosquitto -> subscribers.
 // Update this destination if the PC's DHCP-assigned Wi-Fi address changes.
-const char *MQTT_BROKER = "172.20.10.2";
+const char *MQTT_BROKER = "10.81.195.65";
 const uint16_t MQTT_PORT = 1883;
 const char *TOPIC_IMU = "planko/imu";
 const char *TOPIC_PAD = "planko/pad";
@@ -667,7 +667,7 @@ void appendBatteryJson(JsonObject node, int idx) {
     node["battery_percent"] = percent;
   }
 }
-const size_t MQTT_SAMPLE_BATCH_LIMIT = 4;
+const size_t MQTT_SAMPLE_BATCH_LIMIT = 2;
 uint16_t mqttPublishedSequence[MAX_NODES] = {};
 uint32_t mqttPublishedBootId[MAX_NODES] = {};
 bool mqttPublishedCursorValid[MAX_NODES] = {};
