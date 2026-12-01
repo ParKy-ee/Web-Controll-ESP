@@ -579,12 +579,15 @@ const unsigned long RFP602_MQTT_INTERVAL_MS =
 WiFiClient wifiClient;
 PubSubClient mqttClient(wifiClient);
 
-// Wi-Fi TX power after association. The C3 Super Mini often only associates
-// at 8.5 dBm (antenna layout), but staying that low for streaming leaves
-// little margin and causes retransmits/stalls. Override per board with
-// -DGATEWAY_WIFI_TX_POWER=WIFI_POWER_8_5dBm if 13 dBm makes it drop.
+// Wi-Fi TX power after association. Default 8.5 dBm: on the ESP32-C3 Super
+// Mini a higher setting silently breaks the transmit path while reception
+// still works, so Wi-Fi reports ONLINE (good RSSI) but no TCP packet reaches
+// Mosquitto and MQTT never reconnects (broker drops it after 1.5x keepalive).
+// Only raise this on a board with a proper antenna, e.g.
+// -DGATEWAY_WIFI_TX_POWER=WIFI_POWER_13dBm. If MQTT then fails to reconnect,
+// maintainMqttConnection() falls back to 8.5 dBm for the rest of the boot.
 #ifndef GATEWAY_WIFI_TX_POWER
-#define GATEWAY_WIFI_TX_POWER WIFI_POWER_13dBm
+#define GATEWAY_WIFI_TX_POWER WIFI_POWER_8_5dBm
 #endif
 
 // Link diagnostics published in planko/imu (gateway{} and nodes[]) so a
@@ -602,12 +605,21 @@ struct GatewayLinkStats {
 GatewayLinkStats linkStats;
 volatile uint32_t wifiDisconnectCount = 0;
 std::atomic<bool> wifiTxBoosted{false};
+// Cleared for the rest of the boot if MQTT cannot connect at the higher power.
+bool wifiTxBoostAllowed = GATEWAY_WIFI_TX_POWER != WIFI_POWER_8_5dBm;
 
 // Called from loop(): low power while (re)associating, configured power while
 // connected. Logs RSSI so the effect is visible on the serial monitor.
 void manageWifiTxPower() {
   static bool lowApplied = true; // setup() associates at 8.5 dBm
   const bool connected = WiFi.status() == WL_CONNECTED;
+  if (!wifiTxBoostAllowed) {
+    if (!lowApplied) {
+      WiFi.setTxPower(WIFI_POWER_8_5dBm);
+      lowApplied = true;
+    }
+    return;
+  }
   if (connected && !wifiTxBoosted.load()) {
     WiFi.setTxPower(GATEWAY_WIFI_TX_POWER);
     wifiTxBoosted.store(true);
@@ -1376,6 +1388,10 @@ void connectToNode(int idx) {
   resumeBleScanIfNeeded(true);
 }
 
+uint32_t mqttConnectFailures = 0;
+uint32_t mqttWifiResets = 0;
+void recoverFromMqttConnectFailure();
+
 void maintainMqttConnection() {
   if (WiFi.status() != WL_CONNECTED) {
     return;
@@ -1396,6 +1412,7 @@ void maintainMqttConnection() {
                       WiFi.gatewayIP().toString().c_str(),
                       WiFi.dnsIP(0).toString().c_str(),
                       WiFi.dnsIP(1).toString().c_str());
+        recoverFromMqttConnectFailure();
         lastMqttReconnectAttempt = millis();
         return;
       }
@@ -1410,6 +1427,7 @@ void maintainMqttConnection() {
         // stream far below 20 Hz.
         wifiClient.setNoDelay(true);
         ++linkStats.mqttConnects;
+        mqttConnectFailures = 0;
         mqttClient.publish(TOPIC_STATUS, "online", false);
         if (mqttClient.subscribe(mqttCommandTopic, 0)) {
           Serial.printf("📡 [MQTT] Ready! Publishing '%s', '%s', '%s'; "
@@ -1421,9 +1439,36 @@ void maintainMqttConnection() {
         }
       } else {
         Serial.printf("failed, rc=%d (will retry in 2s)\n", mqttClient.state());
+        recoverFromMqttConnectFailure();
       }
       lastMqttReconnectAttempt = millis();
     }
+  }
+}
+
+// Wi-Fi can look connected (RX fine, RSSI fine) while the transmit path is
+// dead, so a stuck MQTT reconnect must repair Wi-Fi itself instead of
+// retrying forever.
+void recoverFromMqttConnectFailure() {
+  ++mqttConnectFailures;
+  if (mqttConnectFailures == 2 && wifiTxBoostAllowed) {
+    wifiTxBoostAllowed = false;
+    wifiTxBoosted.store(false);
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    Serial.println("⚠️ [WIFI] MQTT unreachable at boosted TX power; using "
+                   "8.5 dBm for the rest of this boot");
+  }
+  if (mqttConnectFailures >= 5) {
+    mqttConnectFailures = 0;
+    ++mqttWifiResets;
+    Serial.printf("⚠️ [WIFI] MQTT unreachable for 5 attempts while Wi-Fi "
+                  "reports connected (RSSI %d dBm); resetting Wi-Fi link "
+                  "(reset #%u)\n",
+                  static_cast<int>(WiFi.RSSI()),
+                  static_cast<unsigned>(mqttWifiResets));
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    WiFi.disconnect(false, false);
+    WiFi.reconnect();
   }
 }
 
