@@ -713,6 +713,16 @@ volatile uint32_t bleConnects[MAX_NODES] = {};
 // regularly exceeded it (reason 0x208). 5.0 s rides through those fades.
 const uint16_t BLE_SUPERVISION_TIMEOUT = 500;
 
+// Base BLE connection interval in 1.25 ms units for Node 1 (+5 ms per node).
+// 60 = 75 ms. See connectBlePeer() for why it is long; 24 restores the old
+// 30 ms spacing.
+#ifndef GATEWAY_BLE_INTERVAL_UNITS
+#define GATEWAY_BLE_INTERVAL_UNITS 60
+#endif
+#if GATEWAY_BLE_INTERVAL_UNITS < 6 || GATEWAY_BLE_INTERVAL_UNITS > 300
+#error "GATEWAY_BLE_INTERVAL_UNITS must be 6..300 (7.5 ms .. 375 ms)"
+#endif
+
 const char *bleDisconnectReasonText(uint16_t reason) {
   switch (reason) {
   case 0x208:
@@ -827,7 +837,16 @@ const size_t MQTT_SAMPLES_PER_INTERVAL =
     (IMU_SAMPLE_HZ * MQTT_STREAM_INTERVAL_MS + 999) / 1000;
 const size_t MQTT_SAMPLE_BATCH_LIMIT =
     4 * MQTT_SAMPLES_PER_INTERVAL > 8 ? 4 * MQTT_SAMPLES_PER_INTERVAL : 8;
+// Largest planko/imu payload per message; must stay below lwIP's 5760-byte
+// TCP send buffer. 3 nodes x 4 samples is ~4.4 KB (test_stream_payload).
+#ifndef MQTT_MAX_MESSAGE_BYTES
+#define MQTT_MAX_MESSAGE_BYTES 4500
+#endif
+// If MQTT reports connected but nothing has been published for this long,
+// the TCP session is assumed stuck and restarted.
+const uint32_t MQTT_PUBLISH_STALL_MS = 8000;
 unsigned long lastMqttReconnectAttempt = 0;
+uint32_t lastMqttPublishOkMs = 0;
 unsigned long lastBleScanTime = 0;
 const unsigned long STALE_TIMEOUT_MS =
     15000; // Force disconnect if no data for 15s (prevents network jitter from
@@ -837,7 +856,7 @@ bool isScanning = false;
 // Forward declaration
 void sendPadPressEvent(const char *sensorId);
 void gatewayMqttCallback(char *topic, byte *payload, unsigned int length);
-void publishImuStream();
+bool publishImuStream();
 void readRfp602Sensor();
 void maintainMqttConnection();
 void resumeBleScanIfNeeded(bool forceRestart = false);
@@ -1288,13 +1307,19 @@ bool connectBlePeer(int idx, const NimBLEAddress &peerAddr) {
   }
   if (pClient->isConnected())
     return nodesTelemetry[idx].connected;
-  // The Nodes publish at IMU_SAMPLE_HZ. Give each BLE link a distinct connection
-  // interval and disable slave latency so queued notifications are not
-  // deferred across multiple events or repeatedly collide between links.
-  // BLE units are 1.25ms: Nodes 1-4 use 30, 35, 40, and 45ms respectively.
+  // Give each BLE link a distinct connection interval (so the three links do
+  // not keep colliding) and disable slave latency.
+  //
+  // The C3 has one 2.4 GHz radio shared by BLE and Wi-Fi. With 30-45 ms
+  // intervals the three links needed ~87 connection events/s and Wi-Fi was
+  // starved: measured gateway ping 14-1623 ms (avg 444 ms) and a single MQTT
+  // publish blocking 5.5 s with 3 nodes connected, vs 2 ms with none. Longer
+  // intervals carry 1-2 queued notifications per event at 20 Hz (node buffers
+  // hold ~12) and cut events to ~40/s, returning airtime to Wi-Fi.
+  // BLE units are 1.25 ms: Nodes 1-4 use 75, 80, 85 and 90 ms by default.
   // Supervision timeout is BLE_SUPERVISION_TIMEOUT (5.0 s).
   const uint16_t connectionInterval =
-      static_cast<uint16_t>(24 + (4 * (id - 1)));
+      static_cast<uint16_t>(GATEWAY_BLE_INTERVAL_UNITS + (4 * (id - 1)));
   pClient->setConnectionParams(connectionInterval, connectionInterval, 0,
                                BLE_SUPERVISION_TIMEOUT);
   Serial.printf("[GATEWAY-BLE] Node #%d requested interval: %u ms, latency 0, "
@@ -1428,6 +1453,7 @@ void maintainMqttConnection() {
         wifiClient.setNoDelay(true);
         ++linkStats.mqttConnects;
         mqttConnectFailures = 0;
+        lastMqttPublishOkMs = millis();
         mqttClient.publish(TOPIC_STATUS, "online", false);
         if (mqttClient.subscribe(mqttCommandTopic, 0)) {
           Serial.printf("📡 [MQTT] Ready! Publishing '%s', '%s', '%s'; "
@@ -1524,6 +1550,7 @@ struct StreamCursor {
   bool advance[MAX_NODES];
   uint16_t sequence[MAX_NODES];
   uint32_t bootId[MAX_NODES];
+  size_t remaining[MAX_NODES]; // samples still queued after this message
 };
 
 // Fills doc with one planko-imu-v2 message carrying up to batchLimit new
@@ -1617,6 +1644,7 @@ int buildImuStream(JsonDocument &doc, size_t batchLimit, uint32_t mqttSeq,
       }
     }
     portEXIT_CRITICAL(&datasetMux);
+    cursorOut.remaining[i] = pendingCount - newSampleCount;
 
     // Flush buffered samples even after a BLE disconnect. Keep connected nodes
     // in the stream for live status; disconnected nodes appear only while a
@@ -1653,9 +1681,11 @@ int buildImuStream(JsonDocument &doc, size_t batchLimit, uint32_t mqttSeq,
       n["disconnects"] = bleDisconnects[i];
       n["lastDisconnectReason"] = bleLastDisconnectReason[i];
       n["backlog"] = pendingCount - newSampleCount;
-      n["ageMs"] = nodesTelemetry[i].lastReceivedMillis > 0
-                       ? now - nodesTelemetry[i].lastReceivedMillis
-                       : 0;
+      // lastReceivedMillis is written by the BLE host task and can be newer
+      // than `now`; unsigned subtraction would then wrap to ~4.29e9.
+      const uint32_t received = nodesTelemetry[i].lastReceivedMillis;
+      const int32_t age = static_cast<int32_t>(now - received);
+      n["ageMs"] = received > 0 && age > 0 ? age : 0;
     }
 
     JsonArray acc = n["accel"].to<JsonArray>();
@@ -1680,14 +1710,34 @@ int buildImuStream(JsonDocument &doc, size_t batchLimit, uint32_t mqttSeq,
   return connectedCount;
 }
 
-void publishImuStream() {
+// Drops a TCP connection whose MQTT byte stream can no longer be trusted
+// (a publish wrote only part of a packet) and reconnects on the next loop.
+// Unsent samples stay in the per-node ring buffers, so nothing is skipped.
+void restartMqttSession(const char *why) {
+  Serial.printf("⚠️ [MQTT] Restarting session: %s\n", why);
+  wifiClient.stop(); // no DISCONNECT packet: the stream is already broken
+  lastMqttReconnectAttempt = millis() - 2001; // retry immediately
+}
+
+// Returns true when a message was published and samples are still queued, so
+// loop() can send the next batch right away instead of waiting a full tick.
+bool publishImuStream() {
   if (!mqttClient.connected())
-    return;
+    return false;
 
   static uint32_t mqttSequence = 0;
-  // PubSubClient needs fixed header (<=5) + topic length field (2) + topic.
-  const size_t maxPayload =
+  // Each message must fit lwIP's TCP send buffer (5760 B in this core). A
+  // larger write has to wait for broker ACKs mid-packet; with Wi-Fi modem
+  // sleep and BLE coexistence that wait can exceed WiFiClient's retry limit,
+  // leaving half an MQTT packet on the wire (measured: 7482 B catch-up
+  // message failed, broker then dropped the corrupted stream). Backlog is
+  // drained with several capped messages instead of one big one.
+  // PubSubClient also needs fixed header (<=5) + topic length (2) + topic.
+  const size_t bufferPayload =
       mqttClient.getBufferSize() - 7 - strlen(TOPIC_IMU);
+  const size_t maxPayload = bufferPayload < MQTT_MAX_MESSAGE_BYTES
+                                ? bufferPayload
+                                : MQTT_MAX_MESSAGE_BYTES;
   static uint32_t lastDiagnosticsMs = 0;
   const bool includeDiagnostics = millis() - lastDiagnosticsMs >= 1000;
   JsonDocument doc;
@@ -1702,32 +1752,53 @@ void publishImuStream() {
     payloadLen = measureJson(doc);
     if (payloadLen <= maxPayload || batchLimit == 1)
       break;
-    batchLimit /= 2; // Too big for the MQTT buffer: send the backlog slower.
+    batchLimit /= 2; // Too big for one TCP send buffer: split the backlog.
   }
   ++mqttSequence;
 
   String output;
   output.reserve(payloadLen + 1);
   serializeJson(doc, output);
-  const uint32_t publishStart = millis();
-  const bool pubOk = payloadLen <= maxPayload &&
-                     mqttClient.publish(TOPIC_IMU, output.c_str());
-  noteDuration(linkStats.pubMaxWindow, millis() - publishStart);
+  // A failed heap allocation leaves the String short; publishing it would
+  // send truncated JSON and silently advance the cursors.
+  const bool serializedOk = output.length() == payloadLen;
+  bool pubOk = false;
+  bool writeFailed = false;
+  if (serializedOk && payloadLen <= maxPayload) {
+    const uint32_t publishStart = millis();
+    pubOk = mqttClient.publish(TOPIC_IMU, output.c_str());
+    noteDuration(linkStats.pubMaxWindow, millis() - publishStart);
+    writeFailed = !pubOk;
+  }
   if (pubOk) {
+    lastMqttPublishOkMs = millis();
     if (includeDiagnostics)
       lastDiagnosticsMs = millis();
+    bool backlogRemaining = false;
     for (int i = 0; i < MAX_NODES; ++i) {
       if (!cursor.advance[i])
         continue;
       mqttPublishedSequence[i] = cursor.sequence[i];
       mqttPublishedBootId[i] = cursor.bootId[i];
       mqttPublishedCursorValid[i] = true;
+      if (cursor.remaining[i] > 0)
+        backlogRemaining = true;
     }
-    return;
+    return backlogRemaining;
   }
 
-  // Cursors stay put: the same samples are retried on the next tick.
+  // Cursors stay put: the same samples are retried on the next attempt.
   ++linkStats.pubFails;
+  if (!serializedOk) {
+    Serial.printf("⚠️ [MQTT] JSON serialization incomplete (%u of %u bytes, "
+                  "heap %u, largest block %u); retrying\n",
+                  static_cast<unsigned>(output.length()),
+                  static_cast<unsigned>(payloadLen),
+                  static_cast<unsigned>(ESP.getFreeHeap()),
+                  static_cast<unsigned>(ESP.getMaxAllocHeap()));
+  }
+  if (writeFailed)
+    restartMqttSession("publish wrote a partial packet");
   static unsigned long lastPubFailLog = 0;
   if (millis() - lastPubFailLog > 3000) {
     lastPubFailLog = millis();
@@ -1738,6 +1809,7 @@ void publishImuStream() {
         static_cast<unsigned>(mqttClient.getBufferSize()), connectedCount,
         static_cast<unsigned>(linkStats.pubFails));
   }
+  return false;
 }
 
 void readRfp602Sensor() {
@@ -2514,13 +2586,31 @@ void loop() {
 
   unsigned long now = millis();
 
-  // Keep 50 ms cadence without catch-up bursts after blocking work.
+  // Regular cadence (MQTT_STREAM_HZ) without catch-up bursts after blocking
+  // work. While samples are still queued after a capped message, send the
+  // next one on the following pass (at most every 20 ms) so a backlog drains
+  // as several TCP-buffer-sized messages instead of one oversized one.
+  static bool streamBacklog = false;
+  static uint32_t lastStreamPublish = 0;
   const unsigned long publishNow = millis();
-  if (publishNow - lastMqttStreamTime >= MQTT_STREAM_INTERVAL_MS) {
+  const bool tickDue =
+      publishNow - lastMqttStreamTime >= MQTT_STREAM_INTERVAL_MS;
+  if (tickDue) {
     lastMqttStreamTime +=
         ((publishNow - lastMqttStreamTime) / MQTT_STREAM_INTERVAL_MS) *
         MQTT_STREAM_INTERVAL_MS;
-    publishImuStream();
+  }
+  if (tickDue || (streamBacklog && publishNow - lastStreamPublish >= 20)) {
+    lastStreamPublish = publishNow;
+    streamBacklog = publishImuStream();
+  }
+
+  // Publish watchdog: PubSubClient can report "connected" for a whole
+  // keepalive period after the TCP path has stalled.
+  if (mqttClient.connected() && lastMqttPublishOkMs != 0 &&
+      millis() - lastMqttPublishOkMs > MQTT_PUBLISH_STALL_MS) {
+    lastMqttPublishOkMs = millis();
+    restartMqttSession("no successful publish for 8 s");
   }
 
   // Periodic MQTT Publish of Node 1 biometric telemetry (4Hz)

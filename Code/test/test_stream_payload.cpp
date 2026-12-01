@@ -248,17 +248,24 @@ int main() {
                 r.msgPerSec);
   }
 
-  // Catch-up batches must fit the Gateway's 16384-byte MQTT buffer (minus
-  // fixed header, topic length and "planko/imu") without being halved.
-  // At 10 msg/s: 20 Hz -> 8/node, 60 Hz -> 4 x 6 = 24/node (halved to 12).
-  const size_t limit = 16384 - 7 - std::strlen("planko/imu");
-  const size_t worst20 = buildMessage(true, 3, 8).size();
-  const size_t worst60 = buildMessage(true, 3, 12).size();
-  CHECK(worst20 <= limit, "20 Hz catch-up batch %zu > %zu", worst20, limit);
-  CHECK(worst60 <= limit, "60 Hz catch-up batch %zu > %zu", worst60, limit);
-  std::printf("catch-up batches vs buffer %zu B: 20 Hz x8 = %zu B, "
-              "60 Hz x12 = %zu B\n",
-              limit, worst20, worst60);
+  // Every published message must fit MQTT_MAX_MESSAGE_BYTES (4500), which is
+  // below lwIP's 5760-byte TCP send buffer. publishImuStream() halves the
+  // batch (8 -> 4 -> 2 -> 1) until it fits, so check what each step yields
+  // for 3 nodes. The 20 Hz steady state (2/node) and the first halved catch-up
+  // step (4/node) must fit; the full 8/node batch is what failed on hardware.
+  const size_t cap = 4500;
+  const size_t tcpSndBuf = 5760;
+  const size_t steady = buildMessage(true, 3, 2).size();
+  const size_t halved = buildMessage(true, 3, 4).size();
+  const size_t full = buildMessage(true, 3, 8).size();
+  CHECK(steady <= cap, "20 Hz steady message %zu > cap %zu", steady, cap);
+  CHECK(halved <= cap, "4/node catch-up message %zu > cap %zu", halved, cap);
+  CHECK(full > cap, "8/node batch %zu unexpectedly fits; cap is moot", full);
+  CHECK(cap + 7 + std::strlen("planko/imu") < tcpSndBuf,
+        "cap does not leave room in the TCP send buffer");
+  std::printf("message cap %zu B (TCP send buffer %zu B): 2/node %zu B ok, "
+              "4/node %zu B ok, 8/node %zu B -> halved\n",
+              cap, tcpSndBuf, steady, halved, full);
 
   // Row values must print in short form.
   JsonDocument d;
