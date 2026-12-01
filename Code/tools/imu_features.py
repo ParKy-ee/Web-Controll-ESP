@@ -92,6 +92,65 @@ def window_features(rows: Iterable[Mapping], site: str, expected_hz: float = 20.
     return {**scoped, **context}
 
 
+def measured_sampling_hz(rows: Iterable[Mapping]) -> float | None:
+    """Device-clock rate of one recording; None when it cannot be measured.
+
+    Intervals longer than 1.5x the median (dropped BLE/MQTT samples) are left
+    out, so gaps do not lower the rate. The rest are averaged rather than taking
+    the median: millisecond timestamps at 60 Hz step 16/17/17 ms.
+    """
+    times = [_finite(row, "device_time_s") for row in rows]
+    deltas = np.diff(np.asarray([t for t in times if math.isfinite(t)], dtype=float))
+    deltas = deltas[(deltas > 0) & (deltas < 1.0)]
+    if len(deltas) < 5:
+        return None
+    deltas = deltas[deltas <= 1.5 * np.median(deltas)]
+    return float(1.0 / np.mean(deltas))
+
+
+HOLD_MEAN_FEATURE_VERSION = "imu-hold-mean-v1"
+
+
+def hold_mean_feature_names(site: str, channels: Iterable[str] = RAW_CHANNELS) -> list[str]:
+    return [f"{channel}_hold_mean__at_{site}" for channel in channels]
+
+
+def hold_mean_features(rows: list[Mapping], site: str, start_s: float, end_s: float,
+                       expected_hz: float, gap_reset_seconds: float = 0.15,
+                       channels: Iterable[str] = RAW_CHANNELS) -> dict[str, float]:
+    """One feature row per hold: the mean of each channel over [start_s, end_s).
+
+    Mirrors Chen et al. (2022) section 2.3: the subject holds the pose for
+    10 s and the samples from the 4th to the 7th second (t = 3.0-7.0 s,
+    240 points at 60 Hz) are averaged. Times are measured from the first row
+    passed in, so callers pass only the rows of one labeled hold.
+    """
+    if not rows or not end_s > start_s >= 0:
+        raise ValueError("Hold segment needs rows and 0 <= start_s < end_s")
+    origin = _finite(rows[0], "device_time_s")
+    segment = [row for row in rows
+               if start_s - 1e-9 <= _finite(row, "device_time_s") - origin < end_s - 1e-9]
+    if len(segment) < 3:
+        raise ValueError(f"Hold is shorter than {end_s:g} s")
+    times = np.asarray([_finite(row, "device_time_s") for row in segment], dtype=float)
+    if not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0):
+        raise ValueError("Hold has invalid or non-increasing device timestamps")
+    if np.any(np.diff(times) > gap_reset_seconds) or any(
+            not row.get("valid", True) or row.get("gap_before") in (True, "true", 1, "1")
+            for row in segment[1:]):
+        raise ValueError("Hold segment crosses a stream gap")
+    expected = (end_s - start_s) * expected_hz
+    if len(segment) < 0.65 * expected:
+        raise ValueError(f"Hold segment has {len(segment)} samples; expected about {expected:.0f}")
+    features = {}
+    for channel in channels:
+        data = np.asarray([_finite(row, channel) for row in segment], dtype=float)
+        if not np.all(np.isfinite(data)):
+            raise ValueError(f"Hold segment has missing {channel} values")
+        features[f"{channel}_hold_mean__at_{site}"] = float(np.mean(data))
+    return features
+
+
 def feature_names(site_names: Iterable[str], use_calibrated_angles: bool,
                   body_parts: Iterable[str] = (), sides: Iterable[str] = ()) -> list[str]:
     base = []

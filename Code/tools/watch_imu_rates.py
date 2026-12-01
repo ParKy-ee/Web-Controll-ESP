@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Measure Gateway MQTT and per-Node IMU sequence rates without publishing."""
+"""Measure Gateway MQTT and per-Node IMU sequence rates without publishing.
+
+Run this after changing IMU_SAMPLE_HZ and before training on the new captures:
+"seq progress" is the rate the Node reads its IMU, "delivered" is the rate of
+unique valid samples that reach MQTT through the Gateway, and both should match
+the rate the Gateway reports (imuSampleHz). The recorder manifest's
+observed_sampling_hz is the rate actually written to each CSV.
+"""
 
 from __future__ import annotations
 
@@ -88,6 +95,7 @@ def main() -> int:
         "mqtt_missing_seq": 0,
         "mqtt_resets": 0,
         "malformed": 0,
+        "imu_sample_hz": None,
         "nodes": {},
     }
 
@@ -129,6 +137,8 @@ def main() -> int:
 
         if state["started_mono"] is None:
             state["started_mono"] = now
+        if isinstance(gateway.get("imuSampleHz"), (int, float)):
+            state["imu_sample_hz"] = float(gateway["imuSampleHz"])
         state["mqtt_frames"] += 1
 
         mqtt_seq = gateway.get("mqttSeq")
@@ -152,7 +162,12 @@ def main() -> int:
             node_id = node["nodeId"]
             seen.add(node_id)
             stats = state["nodes"].setdefault(node_id, NodeStats())
-            stats.observe(node, now)
+            # Gateways batch every new sample in node["samples"]; the top-level
+            # fields repeat only the latest one.
+            samples = node.get("samples")
+            for sample in samples if isinstance(samples, list) else [node]:
+                if isinstance(sample, dict):
+                    stats.observe({**node, **sample}, now)
         for node_id, stats in state["nodes"].items():
             if node_id not in seen:
                 stats.absent_gateway_frames += 1
@@ -181,7 +196,11 @@ def main() -> int:
     elapsed = args.duration
     if state["started_mono"] is not None:
         elapsed = max(0.001, time.monotonic() - state["started_mono"])
+    target = state["imu_sample_hz"]
     print(f"\nGateway: {state['gateway_id'] or '(no messages received)'}")
+    print("Gateway IMU_SAMPLE_HZ: " + (f"{target:g} Hz" if target
+                                       else "not reported (older firmware, 20 Hz)"))
+    target = target or 20.0
     print(
         f"MQTT: {state['mqtt_frames']} frames / {elapsed:.1f}s "
         f"({state['mqtt_frames'] / elapsed:.1f} Hz), "
@@ -212,6 +231,11 @@ def main() -> int:
             f"max valid interval={stats.max_valid_interval_ms:.0f} ms, "
             f"backward/reset={stats.backward_or_reset}"
         )
+        delivered = stats.valid_unique_samples / elapsed
+        for name, rate in (("Node read rate (seq progress)", generated_rate),
+                           ("Delivered through Gateway", delivered)):
+            if rate < 0.9 * target:
+                print(f"  WARNING Node #{node_id}: {name} {rate:.1f} Hz is below 90% of {target:g} Hz")
     if state["malformed"]:
         print(f"Malformed JSON payloads: {state['malformed']}")
     return 0

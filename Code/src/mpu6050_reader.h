@@ -5,6 +5,10 @@
 #include <Wire.h>
 #include <math.h>
 
+#ifndef IMU_SAMPLE_HZ
+#define IMU_SAMPLE_HZ 20 // normally set in platformio.ini
+#endif
+
 class Mpu6050Reader {
 public:
     float pitch = 0.0f;
@@ -216,7 +220,7 @@ public:
         // Compute delta time
         unsigned long currentMicros = micros();
         float dt = (currentMicros - lastFilterMicros) / 1000000.0f;
-        if (dt <= 0.0f || dt > 0.5f) dt = 0.05f; // 20Hz (50ms interval)
+        if (dt <= 0.0f || dt > 0.5f) dt = 1.0f / IMU_SAMPLE_HZ; // nominal interval
         lastFilterMicros = currentMicros;
 
         // Calculate pitch and roll from accelerometer (in degrees)

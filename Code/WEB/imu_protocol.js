@@ -78,6 +78,18 @@
     return '\uFEFF' + [CSV_COLUMNS.join(','), ...rows.map(row =>
       CSV_COLUMNS.map(key => quote(row[key])).join(','))].join('\r\n');
   }
+  // Device-clock rate over contiguous samples (gaps and reboots excluded); null
+  // when too few. A mean, not a median: millisecond timestamps at 60 Hz step
+  // 16/17/17 ms, and the median would read 58.8 Hz.
+  function observedRate(rows) {
+    let sum = 0, count = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const delta = rows[i].device_time_s - rows[i - 1].device_time_s;
+      if (!rows[i].gap_before && rows[i].stream_epoch === rows[i - 1].stream_epoch &&
+          delta > 0 && delta < 1) { sum += delta; count++; }
+    }
+    return count < 5 ? null : Math.round(100 * count / sum) / 100;
+  }
   class MultiNodeRecorder {
     constructor() { this.active = false; this.streams = new Map(); }
     start(gatewayId, metadata, now = Date.now()) {
@@ -87,10 +99,13 @@
       this.startedAt = now;
       this.stoppedAt = null;
       this.streams.clear();
+      this.targetHz = null;
       this.active = true;
     }
     ingest(message, labels, annotation, now = Date.now()) {
       if (!this.active || message.gateway?.clientId !== this.gatewayId) return;
+      // Gateways before IMU_SAMPLE_HZ was configurable do not report it and ran at 20 Hz.
+      if (Number.isFinite(message.gateway.imuSampleHz)) this.targetHz = message.gateway.imuSampleHz;
       for (const node of message.nodes || []) {
         const key = nodeKey(message, node);
         let stream = this.streams.get(key);
@@ -154,18 +169,21 @@
         gateway_id: this.gatewayId, ...this.metadata,
         started_at: new Date(this.startedAt).toISOString(),
         stopped_at: this.stoppedAt === null ? null : new Date(this.stoppedAt).toISOString(),
-        target_sampling_hz: 20,
+        target_sampling_hz: this.targetHz ?? 20,
+        target_sampling_hz_source: this.targetHz === null ? 'legacy_default' : 'gateway',
         units: {accel: 'm/s^2', gyro: 'rad/s', orientation: 'degrees'},
         note: 'Samples are forwarded in per-node batches. MQTT QoS 0 cannot confirm delivery across broker disconnects; observed sequence gaps are reported. Device clocks are independent across nodes.',
         streams: [...this.streams.values()].map(s => ({node_id: s.nodeId, sensor_uid: s.sensorUid,
           mount_site: s.mountSite, body_part: s.bodyPart, side: s.side, samples: s.rows.length,
+          observed_sampling_hz: observedRate(s.rows),
           duplicates_excluded: s.duplicates, invalid_excluded: s.invalid,
           out_of_order_excluded: s.outOfOrder, observed_missing_samples: s.missing,
           discontinuities: s.breaks, unlabeled_samples: s.rows.filter(r => !r.action_label).length,
           phase_reviewed_samples: s.rows.filter(r => r.phase_annotation_reviewed).length}))};
     }
   }
-  const api = {sampleFromMessage, SampleWindow, MultiNodeRecorder, nodeKey, trainingBody, CSV_COLUMNS, csv};
+  const api = {sampleFromMessage, SampleWindow, MultiNodeRecorder, nodeKey, trainingBody, observedRate,
+    CSV_COLUMNS, csv};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlanKOImu = api;
 })(globalThis);

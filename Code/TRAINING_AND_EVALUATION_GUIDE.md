@@ -55,6 +55,7 @@ python tools\train_model.py --output models\pose_model
 | `--config` | `config/pose_labels.json` | ไฟล์กำหนดตำแหน่งติดตั้งและชื่อท่าที่อนุญาต |
 | `--window` | `1.0` | ขนาดหน้าต่างเวลา (วินาที) สำหรับสกัดฟีเจอร์ (20 Hz × 1.0s = 20 แถว/หน้าต่าง) |
 | `--seed` | `42` | ค่า Random Seed เพื่อให้ผลลัพธ์การแบ่ง Fold และการเทรนคงที่ทำซ้ำได้ |
+| `--sampling-hz` | `sampling_hz` ใน config | อัตราที่ใช้เทรน ไฟล์ที่วัดอัตราจริงได้ต่างเกิน 15% จะถูกข้าม และแสดงใน `ignored_files` |
 
 ---
 
@@ -145,6 +146,35 @@ for site in sites:
 '@ | python -
 ```
 
+### 5.4 Hand Plank สองคลาส: แยกคน (Leave-One-Subject-Out) และให้คะแนนต่อ trial
+ใช้วัดผล `hand_neutral` กับ `hand_flexion` จาก IMU หลังล่าง (lumbar) แทนการแบ่ง trial เดียวเป็นช่วงฝึกและช่วงทดสอบ
+```powershell
+cd tools
+python evaluate_hand_plank.py
+```
+- แต่ละรอบฝึกจากทุกคนยกเว้นหนึ่งคน แล้วทดสอบกับคนที่ถูกกันไว้ เช่น 4 คนจะได้ 4 รอบ
+- แต่ละ trial ได้คะแนนเดียว และได้ผลทำนายหนึ่งคลาส รายงาน Accuracy, Sensitivity (recall ของ `hand_flexion`), Specificity (recall ของ `hand_neutral`) พร้อมจำนวน trial ต่อคลาสและต่อคน
+- เปรียบเทียบวิธีสกัดฟีเจอร์ 2 แบบบนรอบเดียวกัน
+  - `window`: หน้าต่างเลื่อน 1 วินาที แบบเดียวกับหน้า Live คะแนน trial คือค่าเฉลี่ยคะแนนทุกหน้าต่าง
+  - `hold_mean`: แบบ Chen et al. (2022) §2.3–2.4 คือค่าเฉลี่ยแต่ละแกนช่วงวินาทีที่ 4–7 ของการค้างท่า (t = 3.0–7.0 s, 240 จุดที่ 60 Hz) ได้หนึ่งแถวต่อ trial ต้องค้างท่าต่อเนื่องอย่างน้อย 7 วินาที
+- ถ้ามีคนที่ถูกข้าม หรือมีคลาสที่ไม่เคยถูกทดสอบ รายงานจะแสดง `WARNING: Incomplete LOSO` และ `complete: false` ตัวเลขนั้นยังใช้อ้างอิงไม่ได้ ต้องเก็บทั้งสองท่าจากทุกคน
+- `hold_mean` ได้ข้อมูลฝึกเพียงหนึ่งแถวต่อ trial เมื่อมีผู้ทดลองน้อย โมเดลจะเรียนรู้ได้จำกัด ควรเทียบกับ `window` บนรอบเดียวกัน
+- ใช้เฉพาะข้อมูลจริง ข้อมูลเติมอิงรูปแบบไม่ถูกนำมาวัดผล
+- ผลบันทึกที่ `models/hand_plank_loso/evaluation.json` และหน้า `tools/serve_hand_model.py` จะแสดงผลนี้คู่กับผลทำนายสด
+
+| พารามิเตอร์ | ค่าเริ่มต้น | ความหมาย |
+| :--- | :--- | :--- |
+| `--sampling-hz` | `sampling_hz` ใน config | trial ที่อัตราจริงต่างเกิน 15% ถูกตัดออกพร้อมเหตุผล |
+| `--methods` | `window hold_mean` | เลือกวิธีสกัดฟีเจอร์ |
+| `--hold-start` / `--hold-end` | `3.0` / `7.0` | ช่วงวินาทีที่เฉลี่ยในวิธี `hold_mean` นับจากเริ่มค้างท่า |
+| `--site` | `lumbar` | ตำแหน่ง IMU ที่วัดผล |
+
+### 5.5 เก็บข้อมูลที่ 60 Hz
+1. แก้ `-DIMU_SAMPLE_HZ=20` เป็น `60` ใน `platformio.ini` (ส่วน `[env]`) แล้ว build และแฟลชทั้ง Gateway และทุก Node
+2. ตรวจอัตราจริงก่อนเก็บข้อมูล: `python tools\watch_imu_rates.py --host <broker>` ค่า seq progress คืออัตราอ่านของ Node และ delivered คืออัตราที่ผ่าน Gateway ทั้งสองค่าควรใกล้ 60 Hz
+3. หลังบันทึก ดู `observed_sampling_hz` ของแต่ละ Node ใน manifest ซึ่งเป็นอัตราที่เขียนลง CSV จริง
+4. ฝึกและวัดผลด้วย `--sampling-hz 60` หรือแก้ `sampling_hz` ใน `config/pose_labels.json` ไฟล์ 20 Hz จะถูกข้ามอัตโนมัติ ไม่ปนกับชุด 60 Hz
+
 ---
 
 ## 6. การทดสอบความถูกต้องและนำโมเดลไปใช้งานจริง
@@ -153,6 +183,7 @@ for site in sites:
 ```powershell
 python test\test_multinode_training.py
 python test\test_model_contract.py
+python test\test_hand_plank_evaluation.py
 ```
 
 ### 6.2 เปิดเซิร์ฟเวอร์ AI เพื่อทำนายผลแบบเรียลไทม์บนหน้าเว็บ

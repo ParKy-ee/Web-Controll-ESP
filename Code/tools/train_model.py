@@ -18,11 +18,15 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-from imu_features import FEATURE_VERSION, feature_names, samples_to_windows
+from imu_features import (FEATURE_VERSION, feature_names, measured_sampling_hz,
+                          samples_to_windows)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / "config" / "pose_labels.json"
 DEFAULT_DATASET_DIR = ROOT / "dataset" / "multinode"
+# A recording whose measured device-clock rate is further than this from the
+# training rate is excluded: window counts and std/slope features depend on it.
+RATE_TOLERANCE = 0.15
 
 
 def load_config(path: Path) -> dict:
@@ -139,11 +143,26 @@ def read_recording(path: Path, config: dict) -> list[dict]:
     return rows
 
 
-def load_windows(inputs: list[Path], config: dict, seconds: float):
+def rate_mismatch(rows: list[dict], sampling_hz: float) -> str:
+    """Reason a recording does not match the training rate, or '' when it does."""
+    measured = measured_sampling_hz(rows)
+    if measured is None or abs(measured - sampling_hz) <= RATE_TOLERANCE * sampling_hz:
+        return ""
+    return f"measured {measured:.1f} Hz, training rate is {sampling_hz:g} Hz"
+
+
+def load_windows(inputs: list[Path], config: dict, seconds: float,
+                 sampling_hz: float | None = None):
+    """Window every recording at one rate (default: config sampling_hz)."""
+    rate = float(sampling_hz or config["sampling_hz"])
     result = []
     ignored_files = []
     for path in inputs:
         rows = read_recording(path, config)
+        mismatch = rate_mismatch(rows, rate)
+        if mismatch:
+            ignored_files.append(f"{path}: {mismatch}")
+            continue
         allowed = set(label_index(config)) | case_label_index(config)
         known = [row for row in rows if row["action_label"] in allowed]
         if not known:
@@ -164,7 +183,7 @@ def load_windows(inputs: list[Path], config: dict, seconds: float):
         if not use_angles:
             # Explicitly raw-only: never use uncalibrated relative angle zeroes.
             pass
-        result.extend(samples_to_windows(rows, seconds, float(config["sampling_hz"]),
+        result.extend(samples_to_windows(rows, seconds, rate,
                                          float(config["prediction"]["gap_reset_seconds"]), use_angles))
     return result, ignored_files
 
@@ -275,8 +294,13 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "models" / "pose_model")
     parser.add_argument("--window", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--sampling-hz", type=float, default=None,
+                        help="Training rate; recordings measured at another rate are skipped "
+                             "(default: sampling_hz in the config)")
     args = parser.parse_args()
     config = load_config(args.config)
+    if args.sampling_hz:
+        config = {**config, "sampling_hz": args.sampling_hz}
     inputs = args.inputs or sorted(DEFAULT_DATASET_DIR.glob("*.csv"))
     inputs = [path.resolve() for path in inputs if path.exists()]
     if not inputs:

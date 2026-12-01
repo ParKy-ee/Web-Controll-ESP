@@ -81,6 +81,22 @@ if (process.argv.includes('--emit')) {
   assert.equal(streams[0].rows.length, count);
   const manifest = recorder.manifest();
   assert.equal(manifest.target_sampling_hz, 20);
+  assert.equal(manifest.target_sampling_hz_source, 'legacy_default');
+  assert.equal(manifest.streams[1].observed_sampling_hz, 20);
+  // A 60 Hz Gateway reports its rate; millisecond timestamps still measure 60 Hz.
+  const fast = new MultiNodeRecorder();
+  fast.start('gw-a', metadata, base);
+  for (let i = 0; i <= 120; i++) {
+    const message = frame(i);
+    message.gateway.imuSampleHz = 60;
+    for (const node of message.nodes) node.ts = 10000 + Math.floor(i * 1000 / 60);
+    fast.ingest(message, label, annotation, base + i * 17);
+  }
+  const fastManifest = fast.manifest();
+  assert.equal(fastManifest.target_sampling_hz, 60);
+  assert.equal(fastManifest.target_sampling_hz_source, 'gateway');
+  assert.ok(Math.abs(fastManifest.streams[0].observed_sampling_hz - 60) < 0.5,
+    `observed ${fastManifest.streams[0].observed_sampling_hz} Hz`);
   assert.equal(manifest.streams[0].observed_missing_samples, 2);
   assert.equal(manifest.streams[0].invalid_excluded, 1);
   console.log('PASS: simultaneous 20 Hz nodes, identity isolation, per-node labels, SI CSV, duplicate/out-of-order exclusion, gaps, reboot and context boundaries');

@@ -25,6 +25,14 @@
 #include <Wire.h>
 #include <stdlib.h>
 
+// IMU rate shared by Node and Gateway; normally set in platformio.ini.
+#ifndef IMU_SAMPLE_HZ
+#define IMU_SAMPLE_HZ 20
+#endif
+#if IMU_SAMPLE_HZ < 1 || IMU_SAMPLE_HZ > 200
+#error "IMU_SAMPLE_HZ must be between 1 and 200"
+#endif
+
 #if defined(ROLE_NODE)
 // ==============================================================================
 // ------------------------------ ROLE: IMU NODE
@@ -105,9 +113,10 @@ BatteryPacket readNodeBattery() {
   return packet;
 }
 
-// Sampling frequency: 20Hz (50ms) - Optimal for BLE & Wi-Fi coexistence and
-// queue stability
-const unsigned long SAMPLE_INTERVAL_MS = 50;
+// IMU sampling frequency, set for Nodes and Gateway in platformio.ini.
+// 20 Hz is the tested default for BLE & Wi-Fi coexistence; 60 Hz matches
+// Chen et al. (2022) but must be verified per node (tools/watch_imu_rates.py).
+const unsigned long SAMPLE_INTERVAL_US = 1000000UL / IMU_SAMPLE_HZ;
 
 Mpu6050Reader imu;
 NimBLEServer *pServer = nullptr;
@@ -115,7 +124,7 @@ NimBLECharacteristic *pImuCharacteristic = nullptr;
 bool bleConnected = false;
 uint16_t bleConnectionHandle = 0xFFFF;
 uint16_t packetSequence = 0;
-unsigned long lastSampleTime = 0;
+unsigned long lastSampleMicros = 0;
 unsigned long lastSerialPrintTime = 0;
 
 #define NODE_LOG(x)                                                            \
@@ -186,6 +195,15 @@ void setup() {
   delay(100);
 
   printNodeBanner();
+
+  // A brownout here means the 3.3 V rail sagged during a BLE TX burst (weak
+  // cell, TP4056 OUT drop, or no bulk capacitor). The Gateway sees it as a
+  // disconnect followed by a sequence/boot_id reset.
+  const esp_reset_reason_t resetReason = esp_reset_reason();
+  NODE_LOGF("[BOOT] Reset reason: %d%s\n", static_cast<int>(resetReason),
+            resetReason == ESP_RST_BROWNOUT
+                ? " (BROWNOUT - check battery / add 100-470uF on 5V)"
+                : "");
 
   pinMode(BATTERY_ADC_PIN, INPUT);
   analogReadResolution(12);
@@ -294,8 +312,13 @@ void loop() {
   }
 
   // Read IMU and send BLE Notification
-  if (now - lastSampleTime >= SAMPLE_INTERVAL_MS) {
-    lastSampleTime = now;
+  // Fixed-period schedule in microseconds: 1000/60 ms is not a whole number of
+  // milliseconds, and re-arming from "now" would let loop jitter lower the rate.
+  const unsigned long nowMicros = micros();
+  if (nowMicros - lastSampleMicros >= SAMPLE_INTERVAL_US) {
+    lastSampleMicros = (nowMicros - lastSampleMicros >= 2 * SAMPLE_INTERVAL_US)
+                           ? nowMicros
+                           : lastSampleMicros + SAMPLE_INTERVAL_US;
     const bool sampleReady =
         imu.isDetected ? imu.update() : (imu.update() && imu.isDetected);
     if (sampleReady && pImuCharacteristic != nullptr &&
@@ -499,6 +522,7 @@ void loop() {
 // ----------------------------------
 // ==============================================================================
 #include "dataset_page.h"
+#include "imu_stream_json.h"
 #include <NimBLEDevice.h>
 #include <Preferences.h>
 #include <PubSubClient.h>
@@ -555,6 +579,64 @@ const unsigned long RFP602_MQTT_INTERVAL_MS =
 WiFiClient wifiClient;
 PubSubClient mqttClient(wifiClient);
 
+// Wi-Fi TX power after association. The C3 Super Mini often only associates
+// at 8.5 dBm (antenna layout), but staying that low for streaming leaves
+// little margin and causes retransmits/stalls. Override per board with
+// -DGATEWAY_WIFI_TX_POWER=WIFI_POWER_8_5dBm if 13 dBm makes it drop.
+#ifndef GATEWAY_WIFI_TX_POWER
+#define GATEWAY_WIFI_TX_POWER WIFI_POWER_13dBm
+#endif
+
+// Link diagnostics published in planko/imu (gateway{} and nodes[]) so a
+// subscriber can measure stability without a serial cable.
+struct GatewayLinkStats {
+  uint32_t pubFails = 0;
+  uint32_t mqttConnects = 0;
+  uint32_t wifiDisconnects = 0;
+  uint32_t pubMaxMs = 0;    // worst publish() duration, previous 5 s window
+  uint32_t loopMaxMs = 0;   // worst loop() duration, previous 5 s window
+  uint32_t pubMaxWindow = 0;
+  uint32_t loopMaxWindow = 0;
+  uint32_t windowStart = 0;
+};
+GatewayLinkStats linkStats;
+volatile uint32_t wifiDisconnectCount = 0;
+std::atomic<bool> wifiTxBoosted{false};
+
+// Called from loop(): low power while (re)associating, configured power while
+// connected. Logs RSSI so the effect is visible on the serial monitor.
+void manageWifiTxPower() {
+  static bool lowApplied = true; // setup() associates at 8.5 dBm
+  const bool connected = WiFi.status() == WL_CONNECTED;
+  if (connected && !wifiTxBoosted.load()) {
+    WiFi.setTxPower(GATEWAY_WIFI_TX_POWER);
+    wifiTxBoosted.store(true);
+    lowApplied = false;
+    Serial.printf("[WIFI] TX power -> %.1f dBm (RSSI %d dBm, channel %d)\n",
+                  static_cast<int>(GATEWAY_WIFI_TX_POWER) / 4.0f,
+                  static_cast<int>(WiFi.RSSI()),
+                  static_cast<int>(WiFi.channel()));
+  } else if (!connected && !lowApplied) {
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    lowApplied = true;
+  }
+}
+
+void noteDuration(uint32_t &windowMax, uint32_t elapsed) {
+  if (elapsed > windowMax)
+    windowMax = elapsed;
+}
+
+void rollLinkStatsWindow(uint32_t now) {
+  if (now - linkStats.windowStart < 5000)
+    return;
+  linkStats.windowStart = now;
+  linkStats.pubMaxMs = linkStats.pubMaxWindow;
+  linkStats.loopMaxMs = linkStats.loopMaxWindow;
+  linkStats.pubMaxWindow = 0;
+  linkStats.loopMaxWindow = 0;
+}
+
 // DHCP supplies the local address, route and DNS for the current Wi-Fi network.
 // MQTT subscribers identify the Gateway by client ID, not by its local IP.
 
@@ -606,6 +688,38 @@ PendingBleNode pendingBleNodes[MAX_NODES];
 portMUX_TYPE bleConnectMux = portMUX_INITIALIZER_UNLOCKED;
 std::atomic<bool> bleScanRestartRequested{false};
 
+// BLE link quality per node. RSSI is polled by the BLE manager task; the
+// disconnect reason comes from a GAP listener because NimBLE-Arduino 1.4's
+// onDisconnect() callback does not pass it.
+volatile int8_t bleRssi[MAX_NODES] = {};
+volatile uint32_t bleDisconnects[MAX_NODES] = {};
+volatile uint16_t bleLastDisconnectReason[MAX_NODES] = {};
+volatile uint32_t bleConnects[MAX_NODES] = {};
+
+// Supervision timeout in 10 ms units. 2.0 s was too short for a body-worn
+// node: a few hundred ms of body shadowing plus Wi-Fi coexistence slots
+// regularly exceeded it (reason 0x208). 5.0 s rides through those fades.
+const uint16_t BLE_SUPERVISION_TIMEOUT = 500;
+
+const char *bleDisconnectReasonText(uint16_t reason) {
+  switch (reason) {
+  case 0x208:
+    return "supervision timeout: link lost (range/body shadowing/RF/brownout)";
+  case 0x213:
+    return "node closed the link";
+  case 0x216:
+    return "gateway closed the link";
+  case 0x222:
+    return "LL response timeout";
+  case 0x23B:
+    return "connection parameters rejected";
+  case 0x23E:
+    return "failed to establish (weak signal while connecting)";
+  default:
+    return "other";
+  }
+}
+
 bool isExpectedBleNode(int nodeId) {
   for (size_t i = 0; i < EXPECTED_NODE_COUNT; ++i) {
     if (EXPECTED_NODE_IDS[i] == nodeId)
@@ -626,16 +740,7 @@ int connectedExpectedBleNodeCount() {
 
 const size_t DATASET_HISTORY_CAPACITY = 256;
 const size_t DATASET_BATCH_LIMIT = 16;
-struct DatasetSample {
-  uint32_t timestamp;
-  uint16_t sequence;
-  int16_t rawAx, rawAy, rawAz;
-  int16_t rawGx, rawGy, rawGz;
-  int16_t pitch, roll, yaw;
-  int16_t ax, ay, az;
-  uint8_t status;
-  bool telemetryValid;
-};
+// DatasetSample lives in imu_stream_json.h (shared with the host test).
 
 struct NodeDatasetHistory {
   DatasetSample samples[DATASET_HISTORY_CAPACITY];
@@ -667,7 +772,6 @@ void appendBatteryJson(JsonObject node, int idx) {
     node["battery_percent"] = percent;
   }
 }
-const size_t MQTT_SAMPLE_BATCH_LIMIT = 2;
 uint16_t mqttPublishedSequence[MAX_NODES] = {};
 uint32_t mqttPublishedBootId[MAX_NODES] = {};
 bool mqttPublishedCursorValid[MAX_NODES] = {};
@@ -688,8 +792,29 @@ NodeConfig nodeConfigs[MAX_NODES] = {
     {"Node 4", "other", "other", "unknown"}};
 
 unsigned long lastMqttStreamTime = 0;
-const unsigned long MQTT_STREAM_INTERVAL_MS =
-    50; // 20 Hz consolidated stream; one message includes all nodes.
+// planko/imu messages per second, set in platformio.ini. The IMU data rate is
+// IMU_SAMPLE_HZ regardless: each message carries every new sample in
+// samples[] with unchanged keys. Each message repeats ~500 B of per-node
+// metadata, so 10 msg/s carries the same 20 Hz data in ~36% fewer bytes and
+// half the TCP writes (test/test_stream_payload.cpp). Use 20 for the old
+// one-sample-per-message cadence.
+#ifndef MQTT_STREAM_HZ
+#define MQTT_STREAM_HZ 10
+#endif
+#if MQTT_STREAM_HZ < 1 || MQTT_STREAM_HZ > 50
+#error "MQTT_STREAM_HZ must be between 1 and 50"
+#endif
+const unsigned long MQTT_STREAM_INTERVAL_MS = 1000UL / MQTT_STREAM_HZ;
+// Samples per node per MQTT message. Only ~1 interval's worth is normally
+// queued, but after a Wi-Fi/TCP stall the backlog must drain fast: with the
+// old 2-sample limit a 5 s stall took another ~5 s to clear, which is the
+// 3-17 Hz swing subscribers saw. 4x one interval (min 8) clears it in about a
+// second. publishImuStream() halves the batch on its own if the JSON would
+// not fit the MQTT buffer.
+const size_t MQTT_SAMPLES_PER_INTERVAL =
+    (IMU_SAMPLE_HZ * MQTT_STREAM_INTERVAL_MS + 999) / 1000;
+const size_t MQTT_SAMPLE_BATCH_LIMIT =
+    4 * MQTT_SAMPLES_PER_INTERVAL > 8 ? 4 * MQTT_SAMPLES_PER_INTERVAL : 8;
 unsigned long lastMqttReconnectAttempt = 0;
 unsigned long lastBleScanTime = 0;
 const unsigned long STALE_TIMEOUT_MS =
@@ -734,10 +859,18 @@ public:
                   pClient->getPeerAddress().toString().c_str());
     nodesTelemetry[idx].connected = true;
     nodesTelemetry[idx].lastReceivedMillis = millis();
+    bleConnects[idx] = bleConnects[idx] + 1;
   }
 
   void onDisconnect(NimBLEClient *pClient) override {
-    Serial.printf("❌ [GATEWAY-BLE] Disconnected from IMU Node #%d.\n", nodeId);
+    const uint16_t reason = bleLastDisconnectReason[nodeId - 1];
+    Serial.printf("❌ [GATEWAY-BLE] Disconnected from IMU Node #%d: reason "
+                  "0x%03X (%s), last RSSI %d dBm, total disconnects %u\n",
+                  nodeId, static_cast<unsigned>(reason),
+                  bleDisconnectReasonText(reason),
+                  static_cast<int>(bleRssi[nodeId - 1]),
+                  static_cast<unsigned>(bleDisconnects[nodeId - 1]));
+    bleRssi[nodeId - 1] = 0;
     nodesTelemetry[nodeId - 1].connected = false;
     nodesTelemetry[nodeId - 1].lastReceivedMillis = 0;
     nodesTelemetry[nodeId - 1].lastSequence = 0;
@@ -747,6 +880,23 @@ public:
     bleScanRestartRequested.store(true);
   }
 };
+
+// Runs in the NimBLE host task before the client's own disconnect handling,
+// while getConnId() still identifies the link.
+ble_gap_event_listener gatewayGapListener;
+int onGatewayGapEvent(struct ble_gap_event *event, void *) {
+  if (event->type != BLE_GAP_EVENT_DISCONNECT)
+    return 0;
+  for (int i = 0; i < MAX_NODES; ++i) {
+    if (pNodeClients[i] != nullptr &&
+        pNodeClients[i]->getConnId() == event->disconnect.conn.conn_handle) {
+      bleLastDisconnectReason[i] = static_cast<uint16_t>(event->disconnect.reason);
+      bleDisconnects[i] = bleDisconnects[i] + 1;
+      break;
+    }
+  }
+  return 0;
+}
 
 // BLE Notification Callback for receiving ImuPacket from Nodes
 void notifyCallback(NimBLERemoteCharacteristic *pRemoteChar, uint8_t *pData,
@@ -1126,16 +1276,20 @@ bool connectBlePeer(int idx, const NimBLEAddress &peerAddr) {
   }
   if (pClient->isConnected())
     return nodesTelemetry[idx].connected;
-  // The Nodes publish at 20Hz. Give each BLE link a distinct connection
+  // The Nodes publish at IMU_SAMPLE_HZ. Give each BLE link a distinct connection
   // interval and disable slave latency so queued notifications are not
   // deferred across multiple events or repeatedly collide between links.
   // BLE units are 1.25ms: Nodes 1-4 use 30, 35, 40, and 45ms respectively.
-  // Timeout 200 is 2.0s.
+  // Supervision timeout is BLE_SUPERVISION_TIMEOUT (5.0 s).
   const uint16_t connectionInterval =
       static_cast<uint16_t>(24 + (4 * (id - 1)));
-  pClient->setConnectionParams(connectionInterval, connectionInterval, 0, 200);
-  Serial.printf("[GATEWAY-BLE] Node #%d requested interval: %u ms, latency 0\n",
-                id, static_cast<unsigned>(connectionInterval * 5U / 4U));
+  pClient->setConnectionParams(connectionInterval, connectionInterval, 0,
+                               BLE_SUPERVISION_TIMEOUT);
+  Serial.printf("[GATEWAY-BLE] Node #%d requested interval: %u ms, latency 0, "
+                "supervision %u ms\n",
+                id, static_cast<unsigned>(connectionInterval * 5U / 4U),
+                static_cast<unsigned>(BLE_SUPERVISION_TIMEOUT * 10U));
+  // connect() blocks only the BLE manager task now, not MQTT publishing.
   pClient->setConnectTimeout(5);
 
   if (!pClient->connect(peerAddr, true)) {
@@ -1228,7 +1382,10 @@ void maintainMqttConnection() {
   }
   if (!mqttClient.connected()) {
     unsigned long now = millis();
-    if (now - lastMqttReconnectAttempt > 5000) {
+    // 2 s retry: BLE keeps filling the 256-sample ring (12.8 s per node)
+    // meanwhile, so a quick reconnect means the backlog is still there to
+    // flush instead of being overwritten.
+    if (now - lastMqttReconnectAttempt > 2000) {
       lastMqttReconnectAttempt = now;
       Serial.printf("[MQTT] Connecting to %s:%u... ", MQTT_BROKER, MQTT_PORT);
       IPAddress brokerAddress;
@@ -1246,6 +1403,13 @@ void maintainMqttConnection() {
       // Connect with Last Will and Testament on planko/status (non-retained)
       if (mqttClient.connect(mqttClientId, TOPIC_STATUS, 0, false, "offline")) {
         Serial.println("CONNECTED! 🎉");
+        // Disable Nagle. Each planko/imu message is a few TCP segments; with
+        // Nagle the last segment waits for the broker's ACK, and with Wi-Fi
+        // modem sleep (required for BLE coexistence) that ACK can wait for
+        // the next beacon (~100-300 ms). That alone caps and bunches the
+        // stream far below 20 Hz.
+        wifiClient.setNoDelay(true);
+        ++linkStats.mqttConnects;
         mqttClient.publish(TOPIC_STATUS, "online", false);
         if (mqttClient.subscribe(mqttCommandTopic, 0)) {
           Serial.printf("📡 [MQTT] Ready! Publishing '%s', '%s', '%s'; "
@@ -1256,7 +1420,7 @@ void maintainMqttConnection() {
                         mqttCommandTopic);
         }
       } else {
-        Serial.printf("failed, rc=%d (will retry in 5s)\n", mqttClient.state());
+        Serial.printf("failed, rc=%d (will retry in 2s)\n", mqttClient.state());
       }
       lastMqttReconnectAttempt = millis();
     }
@@ -1310,19 +1474,24 @@ void sendPadPressEvent(const char *sensorId) {
   Serial.printf("⚡ [PAD EVENT] %s (Published to %s)\n", sensorId, TOPIC_PAD);
 }
 
-void publishImuStream() {
-  if (!mqttClient.connected())
-    return;
+// Cursor positions to commit once a planko/imu message is accepted by TCP.
+struct StreamCursor {
+  bool advance[MAX_NODES];
+  uint16_t sequence[MAX_NODES];
+  uint32_t bootId[MAX_NODES];
+};
 
-  // Check how many nodes are connected
+// Fills doc with one planko-imu-v2 message carrying up to batchLimit new
+// samples per node. Returns the number of connected nodes.
+int buildImuStream(JsonDocument &doc, size_t batchLimit, uint32_t mqttSeq,
+                   bool includeDiagnostics, StreamCursor &cursorOut) {
   int connectedCount = 0;
   for (int i = 0; i < MAX_NODES; i++) {
     if (nodesTelemetry[i].connected)
       connectedCount++;
   }
 
-  unsigned long now = millis();
-  JsonDocument doc;
+  const unsigned long now = millis();
   doc["type"] = "imu_stream";
   doc["schema"] = "planko-imu-v2";
   doc["units"]["accel"] = "m/s^2";
@@ -1330,19 +1499,27 @@ void publishImuStream() {
   doc["units"]["orientation"] = "degrees";
 
   JsonObject gw = doc["gateway"].to<JsonObject>();
-  gw["uptimeMs"] = millis();
+  gw["uptimeMs"] = now;
   gw["connectedNodes"] = connectedCount;
-  static uint32_t mqttSequence = 0;
-  gw["mqttSeq"] = mqttSequence++;
+  gw["mqttSeq"] = mqttSeq;
   gw["clientId"] = mqttClientId;
   gw["bootId"] = gatewayBootId;
   gw["commandTopic"] = mqttCommandTopic;
+  gw["imuSampleHz"] = IMU_SAMPLE_HZ;
+  gw["streamHz"] = MQTT_STREAM_HZ;
+  if (includeDiagnostics) {
+    // Stability diagnostics, ~1 Hz only (tools/stability_report.py).
+    gw["wifiRssi"] = WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0;
+    gw["wifiDisconnects"] = wifiDisconnectCount;
+    gw["mqttReconnects"] =
+        linkStats.mqttConnects > 0 ? linkStats.mqttConnects - 1 : 0;
+    gw["pubFails"] = linkStats.pubFails;
+    gw["pubMaxMs"] = linkStats.pubMaxMs;
+    gw["loopMaxMs"] = linkStats.loopMaxMs;
+    gw["batchLimit"] = batchLimit;
+  }
 
   JsonArray nodes = doc["nodes"].to<JsonArray>();
-  bool cursorAdvance[MAX_NODES] = {};
-  uint16_t cursorSequence[MAX_NODES] = {};
-  uint32_t cursorBootId[MAX_NODES] = {};
-
   for (int i = 0; i < MAX_NODES; i++) {
     const bool nodeConnected =
         nodesTelemetry[i].connected &&
@@ -1351,8 +1528,10 @@ void publishImuStream() {
     DatasetSample latestSample = {};
     DatasetSample newSamples[MQTT_SAMPLE_BATCH_LIMIT] = {};
     size_t newSampleCount = 0;
+    size_t pendingCount = 0;
     uint32_t nodeBootId = 0;
     bool hasSample = false;
+    cursorOut.advance[i] = false;
 
     portENTER_CRITICAL(&datasetMux);
     const NodeDatasetHistory &history = datasetHistory[i];
@@ -1373,21 +1552,23 @@ void publishImuStream() {
               ? mqttPublishedSequence[i]
               : static_cast<uint16_t>(history.samples[oldest].sequence - 1);
 
-      for (size_t j = 0;
-           j < history.count && newSampleCount < MQTT_SAMPLE_BATCH_LIMIT; ++j) {
+      for (size_t j = 0; j < history.count; ++j) {
         const DatasetSample &candidate =
             history.samples[(oldest + j) % DATASET_HISTORY_CAPACITY];
         const uint16_t delta =
             static_cast<uint16_t>(candidate.sequence - cursor);
         if (delta == 0 || delta >= 0x8000)
           continue;
-        newSamples[newSampleCount++] = candidate;
-        cursor = candidate.sequence;
+        ++pendingCount;
+        if (newSampleCount < batchLimit) {
+          newSamples[newSampleCount++] = candidate;
+          cursor = candidate.sequence;
+        }
       }
       if (newSampleCount > 0) {
-        cursorAdvance[i] = true;
-        cursorSequence[i] = cursor;
-        cursorBootId[i] = nodeBootId;
+        cursorOut.advance[i] = true;
+        cursorOut.sequence[i] = cursor;
+        cursorOut.bootId[i] = nodeBootId;
       }
     }
     portEXIT_CRITICAL(&datasetMux);
@@ -1416,85 +1597,101 @@ void publishImuStream() {
     n["calibrated"] = hasSample && latestSample.status == 1;
     // IMU bias calibration is not a relative-orientation calibration profile.
     n["relative_orientation_valid"] = false;
-    n["pitch"] = round(nodesTelemetry[i].pitch * 10.0f) / 10.0f;
-    n["roll"] = round(nodesTelemetry[i].roll * 10.0f) / 10.0f;
-    n["yaw"] = round(nodesTelemetry[i].yaw * 10.0f) / 10.0f;
+    n["pitch"] = imuRound(nodesTelemetry[i].pitch, 10.0);
+    n["roll"] = imuRound(nodesTelemetry[i].roll, 10.0);
+    n["yaw"] = imuRound(nodesTelemetry[i].yaw, 10.0);
     n["dropped"] = nodesTelemetry[i].totalDropped;
     n["isMock"] = (nodesTelemetry[i].status == 2);
+    if (includeDiagnostics) {
+      // Link diagnostics (additive keys, ~1 Hz to keep messages small).
+      n["rssi"] = bleRssi[i];
+      n["disconnects"] = bleDisconnects[i];
+      n["lastDisconnectReason"] = bleLastDisconnectReason[i];
+      n["backlog"] = pendingCount - newSampleCount;
+      n["ageMs"] = nodesTelemetry[i].lastReceivedMillis > 0
+                       ? now - nodesTelemetry[i].lastReceivedMillis
+                       : 0;
+    }
 
     JsonArray acc = n["accel"].to<JsonArray>();
-    acc.add(hasSample ? (latestSample.telemetryValid
-                             ? latestSample.ax / 100.0f
-                             : latestSample.rawAx / 8192.0f * 9.80665f)
-                      : nodesTelemetry[i].ax);
-    acc.add(hasSample ? (latestSample.telemetryValid
-                             ? latestSample.ay / 100.0f
-                             : latestSample.rawAy / 8192.0f * 9.80665f)
-                      : nodesTelemetry[i].ay);
-    acc.add(hasSample ? (latestSample.telemetryValid
-                             ? latestSample.az / 100.0f
-                             : latestSample.rawAz / 8192.0f * 9.80665f)
-                      : nodesTelemetry[i].az);
     if (hasSample) {
+      acc.add(imuAccelMs2(latestSample, 0));
+      acc.add(imuAccelMs2(latestSample, 1));
+      acc.add(imuAccelMs2(latestSample, 2));
       JsonArray gyro = n["gyro"].to<JsonArray>();
-      gyro.add(latestSample.rawGx / 65.5f * 0.01745329252f);
-      gyro.add(latestSample.rawGy / 65.5f * 0.01745329252f);
-      gyro.add(latestSample.rawGz / 65.5f * 0.01745329252f);
+      gyro.add(imuGyroRads(latestSample.rawGx));
+      gyro.add(imuGyroRads(latestSample.rawGy));
+      gyro.add(imuGyroRads(latestSample.rawGz));
+    } else {
+      acc.add(imuRound(nodesTelemetry[i].ax, 1000.0));
+      acc.add(imuRound(nodesTelemetry[i].ay, 1000.0));
+      acc.add(imuRound(nodesTelemetry[i].az, 1000.0));
     }
 
     JsonArray batch = n["samples"].to<JsonArray>();
-    for (size_t j = 0; j < newSampleCount; ++j) {
-      const DatasetSample &sample = newSamples[j];
-      JsonObject row = batch.add<JsonObject>();
-      row["boot_id"] = nodeBootId;
-      row["seq"] = sample.sequence;
-      row["ts"] = sample.timestamp;
-      row["valid"] = true;
-      row["calibrated"] = sample.status == 1;
-      row["isMock"] = false;
-      row["relative_orientation_valid"] = false;
-      row["pitch"] = sample.telemetryValid ? sample.pitch / 100.0f : 0.0f;
-      row["roll"] = sample.telemetryValid ? sample.roll / 100.0f : 0.0f;
-      row["yaw"] = sample.telemetryValid ? sample.yaw / 100.0f : 0.0f;
-
-      JsonArray sampleAccel = row["accel"].to<JsonArray>();
-      sampleAccel.add(sample.telemetryValid
-                          ? sample.ax / 100.0f
-                          : sample.rawAx / 8192.0f * 9.80665f);
-      sampleAccel.add(sample.telemetryValid
-                          ? sample.ay / 100.0f
-                          : sample.rawAy / 8192.0f * 9.80665f);
-      sampleAccel.add(sample.telemetryValid
-                          ? sample.az / 100.0f
-                          : sample.rawAz / 8192.0f * 9.80665f);
-
-      JsonArray sampleGyro = row["gyro"].to<JsonArray>();
-      sampleGyro.add(sample.rawGx / 65.5f * 0.01745329252f);
-      sampleGyro.add(sample.rawGy / 65.5f * 0.01745329252f);
-      sampleGyro.add(sample.rawGz / 65.5f * 0.01745329252f);
-    }
+    for (size_t j = 0; j < newSampleCount; ++j)
+      appendImuSampleRow(batch, newSamples[j], nodeBootId);
   }
+  return connectedCount;
+}
+
+void publishImuStream() {
+  if (!mqttClient.connected())
+    return;
+
+  static uint32_t mqttSequence = 0;
+  // PubSubClient needs fixed header (<=5) + topic length field (2) + topic.
+  const size_t maxPayload =
+      mqttClient.getBufferSize() - 7 - strlen(TOPIC_IMU);
+  static uint32_t lastDiagnosticsMs = 0;
+  const bool includeDiagnostics = millis() - lastDiagnosticsMs >= 1000;
+  JsonDocument doc;
+  StreamCursor cursor = {};
+  int connectedCount = 0;
+  size_t payloadLen = 0;
+  size_t batchLimit = MQTT_SAMPLE_BATCH_LIMIT;
+  for (;;) {
+    doc.clear();
+    connectedCount = buildImuStream(doc, batchLimit, mqttSequence,
+                                    includeDiagnostics, cursor);
+    payloadLen = measureJson(doc);
+    if (payloadLen <= maxPayload || batchLimit == 1)
+      break;
+    batchLimit /= 2; // Too big for the MQTT buffer: send the backlog slower.
+  }
+  ++mqttSequence;
 
   String output;
+  output.reserve(payloadLen + 1);
   serializeJson(doc, output);
-  bool pubOk = mqttClient.publish(TOPIC_IMU, output.c_str());
+  const uint32_t publishStart = millis();
+  const bool pubOk = payloadLen <= maxPayload &&
+                     mqttClient.publish(TOPIC_IMU, output.c_str());
+  noteDuration(linkStats.pubMaxWindow, millis() - publishStart);
   if (pubOk) {
+    if (includeDiagnostics)
+      lastDiagnosticsMs = millis();
     for (int i = 0; i < MAX_NODES; ++i) {
-      if (!cursorAdvance[i])
+      if (!cursor.advance[i])
         continue;
-      mqttPublishedSequence[i] = cursorSequence[i];
-      mqttPublishedBootId[i] = cursorBootId[i];
+      mqttPublishedSequence[i] = cursor.sequence[i];
+      mqttPublishedBootId[i] = cursor.bootId[i];
       mqttPublishedCursorValid[i] = true;
     }
+    return;
   }
+
+  // Cursors stay put: the same samples are retried on the next tick.
+  ++linkStats.pubFails;
   static unsigned long lastPubFailLog = 0;
-  if (!pubOk && (millis() - lastPubFailLog > 3000)) {
+  if (millis() - lastPubFailLog > 3000) {
     lastPubFailLog = millis();
     Serial.printf(
         "⚠️ [MQTT] Publish to '%s' failed: rc=%d payload=%u bytes buffer=%u "
-        "bytes connectedNodes=%d\n",
-        TOPIC_IMU, mqttClient.state(), static_cast<unsigned>(output.length()),
-        static_cast<unsigned>(mqttClient.getBufferSize()), connectedCount);
+        "bytes connectedNodes=%d fails=%u\n",
+        TOPIC_IMU, mqttClient.state(), static_cast<unsigned>(payloadLen),
+        static_cast<unsigned>(mqttClient.getBufferSize()), connectedCount,
+        static_cast<unsigned>(linkStats.pubFails));
   }
 }
 
@@ -1977,6 +2174,80 @@ void setupDatasetServer() {
                 WiFi.localIP().toString().c_str());
 }
 
+// ==============================================================================
+// BLE manager task
+// ------------------------------------------------------------------------------
+// Owns the scanner and every NimBLEClient connect/disconnect. Previously this
+// ran inside loop(), so a connect() (up to 5 s timeout + GATT discovery) or a
+// scan restart froze MQTT publishing for that whole time; subscribers saw it
+// as the stream dropping to a few Hz. Notifications themselves arrive in the
+// NimBLE host task and are unaffected by either task.
+// ==============================================================================
+TaskHandle_t bleManagerTaskHandle = nullptr;
+
+void bleManagerTask(void *) {
+  int nextBleNode = 0;
+  uint32_t lastScanWatchdog = 0;
+  uint32_t lastRssiPoll = 0;
+  for (;;) {
+    if (bleScanRestartRequested.exchange(false))
+      resumeBleScanIfNeeded(true);
+
+    // One pending connection per pass, round-robin across nodes.
+    for (int offset = 0; offset < MAX_NODES; offset++) {
+      const int i = (nextBleNode + offset) % MAX_NODES;
+      portENTER_CRITICAL(&bleConnectMux);
+      const bool pending = pendingBleNodes[i].pending;
+      portEXIT_CRITICAL(&bleConnectMux);
+      if (pending) {
+        connectToNode(i);
+        nextBleNode = (i + 1) % MAX_NODES;
+        break;
+      }
+    }
+
+    // Detect stale BLE nodes (no data for STALE_TIMEOUT_MS) and disconnect.
+    const uint32_t now = millis();
+    for (int i = 0; i < MAX_NODES; i++) {
+      if (!nodesTelemetry[i].connected ||
+          nodesTelemetry[i].lastReceivedMillis == 0)
+        continue;
+      const uint32_t elapsed = now - nodesTelemetry[i].lastReceivedMillis;
+      if (elapsed > STALE_TIMEOUT_MS && elapsed < 60000UL) {
+        Serial.printf("⚠️ [GATEWAY-BLE] Node #%d timeout (no data for %lums). "
+                      "Disconnecting...\n",
+                      i + 1, static_cast<unsigned long>(elapsed));
+        nodesTelemetry[i].connected = false;
+        nodesTelemetry[i].lastReceivedMillis = 0;
+        nodesTelemetry[i].lastSequence = 0;
+        if (pNodeClients[i] != nullptr && pNodeClients[i]->isConnected())
+          pNodeClients[i]->disconnect();
+        resumeBleScanIfNeeded();
+      }
+    }
+
+    if (now - lastScanWatchdog >= 1000) {
+      lastScanWatchdog = now;
+      resumeBleScanIfNeeded();
+    }
+
+    // Poll link RSSI ("dB") so weak links are visible before they drop.
+    if (now - lastRssiPoll >= 1000) {
+      lastRssiPoll = now;
+      for (int i = 0; i < MAX_NODES; ++i) {
+        if (pNodeClients[i] != nullptr && pNodeClients[i]->isConnected() &&
+            nodesTelemetry[i].connected) {
+          const int rssi = pNodeClients[i]->getRssi();
+          if (rssi < 0 && rssi > -128)
+            bleRssi[i] = static_cast<int8_t>(rssi);
+        }
+      }
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+
 void setup() {
   Serial.begin(115200);
 #if !defined(RFP605_GATEWAY_INTEGRATION)
@@ -2038,8 +2309,12 @@ void setup() {
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED: {
       Serial.printf("\n⚠️ [WIFI] Disconnected (Reason: %d)\n",
                     info.wifi_sta_disconnected.reason);
+      wifiDisconnectCount = wifiDisconnectCount + 1;
+      // Re-associate at the low power the board is known to join with;
+      // loop() raises it again once an IP is assigned.
+      wifiTxBoosted.store(false);
       // Wi-Fi callbacks can run before NimBLE initialization. Defer BLE work
-      // to loop() instead of accessing the scanner from this event task.
+      // to the BLE manager task instead of touching the scanner here.
       bleScanRestartRequested.store(true);
       break;
     }
@@ -2114,13 +2389,14 @@ void setup() {
            mqttClientId);
   mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
   mqttClient.setCallback(gatewayMqttCallback);
-  if (!mqttClient.setBufferSize(8192)) {
+  // 16 KB: at 60 Hz / 10 msg/s a catch-up batch for 3 nodes is ~9.5 KB.
+  if (!mqttClient.setBufferSize(16384)) {
     Serial.printf(
-        "[MQTT] Failed to allocate 8192-byte buffer; using %u bytes\n",
+        "[MQTT] Failed to allocate 16384-byte buffer; using %u bytes\n",
         static_cast<unsigned>(mqttClient.getBufferSize()));
   }
   mqttClient.setKeepAlive(30);
-  mqttClient.setSocketTimeout(5);
+  mqttClient.setSocketTimeout(3);
 #if defined(RFP605_GATEWAY_INTEGRATION)
   rfp605Start();
 #endif
@@ -2138,6 +2414,12 @@ void setup() {
   Serial.println("👉 [INIT] Step 2: Initializing NimBLEDevice...");
   Serial.flush();
   NimBLEDevice::init("PlanKO_Gateway");
+  // The nodes already transmit at +9 dBm, but the central's packets must
+  // reach the node too (it opens every connection event). The gateway was
+  // left at the controller default; match the nodes.
+  NimBLEDevice::setPower(ESP_PWR_LVL_P9);
+  ble_gap_event_listener_register(&gatewayGapListener, onGatewayGapEvent,
+                                  nullptr);
   const int mtuResult = NimBLEDevice::setMTU(64);
   Serial.printf("[BLE] Preferred ATT MTU 64: %s\n",
                 mtuResult == 0 ? "ready" : "failed");
@@ -2158,14 +2440,17 @@ void setup() {
   Serial.flush();
   pScan->start(0, nullptr, false);
   isScanning = true;
+  xTaskCreate(bleManagerTask, "ble_mgr", 6144, nullptr, 1,
+              &bleManagerTaskHandle);
   Serial.printf("🎉 [INIT] Setup completed! Scanner active, MQTT %s.\n",
                 mqttClient.connected() ? "connected" : "waiting for broker");
   Serial.flush();
 }
 
 void loop() {
-  if (bleScanRestartRequested.exchange(false))
-    resumeBleScanIfNeeded(true);
+  const uint32_t loopStart = millis();
+  rollLinkStatsWindow(loopStart);
+  manageWifiTxPower();
   maintainMqttConnection();
   if (mqttClient.connected()) {
     mqttClient.loop();
@@ -2184,43 +2469,6 @@ void loop() {
 
   unsigned long now = millis();
 
-  // Check for pending BLE connections (one at a time to keep MQTT & Wi-Fi
-  // responsive)
-  static int nextBleNode = 0;
-  for (int offset = 0; offset < MAX_NODES; offset++) {
-    const int i = (nextBleNode + offset) % MAX_NODES;
-    portENTER_CRITICAL(&bleConnectMux);
-    const bool pending = pendingBleNodes[i].pending;
-    portEXIT_CRITICAL(&bleConnectMux);
-    if (pending) {
-      connectToNode(i);
-      nextBleNode = (i + 1) % MAX_NODES;
-      break;
-    }
-  }
-
-  // Detect stale BLE nodes (no data received for 2.0s) and disconnect
-  unsigned long freshNow = millis();
-  for (int i = 0; i < MAX_NODES; i++) {
-    if (nodesTelemetry[i].connected &&
-        nodesTelemetry[i].lastReceivedMillis > 0) {
-      unsigned long lastRecv = nodesTelemetry[i].lastReceivedMillis;
-      unsigned long elapsed = freshNow - lastRecv;
-      if (elapsed > STALE_TIMEOUT_MS && elapsed < 60000UL) {
-        Serial.printf("⚠️ [GATEWAY-BLE] Node #%d timeout (no data for %lums). "
-                      "Disconnecting...\n",
-                      i + 1, elapsed);
-        nodesTelemetry[i].connected = false;
-        nodesTelemetry[i].lastReceivedMillis = 0;
-        nodesTelemetry[i].lastSequence = 0;
-        if (pNodeClients[i] != nullptr && pNodeClients[i]->isConnected()) {
-          pNodeClients[i]->disconnect();
-        }
-        resumeBleScanIfNeeded();
-      }
-    }
-  }
-
   // Keep 50 ms cadence without catch-up bursts after blocking work.
   const unsigned long publishNow = millis();
   if (publishNow - lastMqttStreamTime >= MQTT_STREAM_INTERVAL_MS) {
@@ -2233,25 +2481,19 @@ void loop() {
   // Periodic MQTT Publish of Node 1 biometric telemetry (4Hz)
   publishBioTelemetry();
 
-  // 🌟 Auto-resume BLE Scan watchdog every 1s if any node is disconnected
-  static unsigned long lastBleScanWatchdog = 0;
-  if (now - lastBleScanWatchdog >= 1000) {
-    lastBleScanWatchdog = now;
-    resumeBleScanIfNeeded();
-  }
-
   // 🌟 Periodic Gateway Heartbeat to Serial every 2 seconds
   static unsigned long lastGatewayHeartbeat = 0;
   if (now - lastGatewayHeartbeat >= 2000) {
     lastGatewayHeartbeat = now;
     const int connectedCount = connectedExpectedBleNodeCount();
-    char nodesSummary[64] = "";
+    char nodesSummary[96] = "";
     for (size_t expectedIndex = 0; expectedIndex < EXPECTED_NODE_COUNT;
          ++expectedIndex) {
       const int i = EXPECTED_NODE_IDS[expectedIndex] - 1;
       if (nodesTelemetry[i].connected) {
-        char tmp[16];
-        snprintf(tmp, sizeof(tmp), "#%d ", i + 1);
+        char tmp[20];
+        snprintf(tmp, sizeof(tmp), "#%d(%ddBm) ", i + 1,
+                 static_cast<int>(bleRssi[i]));
         strcat(nodesSummary, tmp);
       }
     }
@@ -2271,16 +2513,21 @@ void loop() {
                   static_cast<unsigned>(ESP.getFreeHeap()), now / 1000);
 #else
     Serial.printf(
-        "🌐 [GATEWAY] Wi-Fi: %s (%s) | MQTT: %s | BLE: %d/%u [%s] | "
-        "Heap: %uB | Uptime: %lus\n",
+        "🌐 [GATEWAY] Wi-Fi: %s (%s, %d dBm) | MQTT: %s | BLE: %d/%u [%s] | "
+        "pubFails %u pubMax %ums loopMax %ums | Heap: %uB | Uptime: %lus\n",
         (WiFi.status() == WL_CONNECTED) ? "ONLINE" : "OFFLINE",
         (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString().c_str()
                                         : "No IP",
+        (WiFi.status() == WL_CONNECTED) ? static_cast<int>(WiFi.RSSI()) : 0,
         mqttClient.connected() ? "CONNECTED" : "DISCONNECTED", connectedCount,
         static_cast<unsigned>(EXPECTED_NODE_COUNT), nodesSummary,
+        static_cast<unsigned>(linkStats.pubFails),
+        static_cast<unsigned>(linkStats.pubMaxMs),
+        static_cast<unsigned>(linkStats.loopMaxMs),
         static_cast<unsigned>(ESP.getFreeHeap()), now / 1000);
 #endif
   }
+  noteDuration(linkStats.loopMaxWindow, millis() - loopStart);
 }
 
 #else
