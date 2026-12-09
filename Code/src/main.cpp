@@ -313,7 +313,8 @@ void loop() {
 
   // Read IMU and send BLE Notification
   // Fixed-period schedule in microseconds: 1000/60 ms is not a whole number of
-  // milliseconds, and re-arming from "now" would let loop jitter lower the rate.
+  // milliseconds, and re-arming from "now" would let loop jitter lower the
+  // rate.
   const unsigned long nowMicros = micros();
   if (nowMicros - lastSampleMicros >= SAMPLE_INTERVAL_US) {
     lastSampleMicros = (nowMicros - lastSampleMicros >= 2 * SAMPLE_INTERVAL_US)
@@ -543,7 +544,7 @@ constexpr uint8_t WifiSetupButtonPin = 9; // ESP32-C3 BOOT, active low.
 
 // Node -> BLE -> Gateway -> local Docker Mosquitto -> subscribers.
 // Update this destination if the PC's DHCP-assigned Wi-Fi address changes.
-char MQTT_BROKER[16] = "172.20.10.12";
+char MQTT_BROKER[16] = "192.168.1.192";
 const uint16_t MQTT_PORT = 1883;
 const char *TOPIC_IMU = "planko/imu";
 const char *TOPIC_PAD = "planko/pad";
@@ -595,8 +596,8 @@ struct GatewayLinkStats {
   uint32_t pubFails = 0;
   uint32_t mqttConnects = 0;
   uint32_t wifiDisconnects = 0;
-  uint32_t pubMaxMs = 0;    // worst publish() duration, previous 5 s window
-  uint32_t loopMaxMs = 0;   // worst loop() duration, previous 5 s window
+  uint32_t pubMaxMs = 0;  // worst publish() duration, previous 5 s window
+  uint32_t loopMaxMs = 0; // worst loop() duration, previous 5 s window
   uint32_t pubMaxWindow = 0;
   uint32_t loopMaxWindow = 0;
   uint32_t windowStart = 0;
@@ -929,7 +930,8 @@ int onGatewayGapEvent(struct ble_gap_event *event, void *) {
   for (int i = 0; i < MAX_NODES; ++i) {
     if (pNodeClients[i] != nullptr &&
         pNodeClients[i]->getConnId() == event->disconnect.conn.conn_handle) {
-      bleLastDisconnectReason[i] = static_cast<uint16_t>(event->disconnect.reason);
+      bleLastDisconnectReason[i] =
+          static_cast<uint16_t>(event->disconnect.reason);
       bleDisconnects[i] = bleDisconnects[i] + 1;
       break;
     }

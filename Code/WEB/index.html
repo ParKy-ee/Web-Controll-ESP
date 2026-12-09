@@ -313,7 +313,7 @@
     <section class="toolbar" aria-label="เครื่องมือและการตั้งค่า">
       <div class="field">
         <span>Broker:</span>
-        <input type="text" id="brokerHost" value="172.20.10.12" readonly style="width:165px; opacity:.8;">
+        <input type="text" id="brokerHost" value="192.168.1.192" readonly style="width:165px; opacity:.8;">
       </div>
       <div class="field">
         <span>Topic:</span>
@@ -1993,7 +1993,7 @@
     const mqttUrlParams = new URLSearchParams(location.search);
     const requestedMqttPort = Number(mqttUrlParams.get("mqttPort") || 9001);
     const MQTT_CONFIG = Object.freeze({
-      host: mqttUrlParams.get("broker") || "172.20.10.12",
+      host: mqttUrlParams.get("broker") || "192.168.1.192",
       port: Number.isInteger(requestedMqttPort) && requestedMqttPort > 0 && requestedMqttPort <= 65535
         ? requestedMqttPort : 9001,
       path: mqttUrlParams.get("mqttPath") || "/mqtt",
