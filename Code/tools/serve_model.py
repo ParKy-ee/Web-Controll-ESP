@@ -226,6 +226,11 @@ def monitor_protocol():
     return send_from_directory(ROOT / "WEB", "imu_protocol.js")
 
 
+@app.get("/wifi_setup.js")
+def monitor_wifi_setup():
+    return send_from_directory(ROOT / "WEB", "wifi_setup.js")
+
+
 @app.get("/api/health")
 def health():
     if bundle is None:

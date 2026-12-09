@@ -1,0 +1,99 @@
+{
+  "task": "Binary hand plank form classification (hand_neutral vs hand_flexion)",
+  "test_set": {
+    "neutral_trial": "P02_S03_trial-02_2026-11-05T09-46-07-092Z",
+    "flexion_trial": "P02_S02_trial-02_2026-11-01T10-15-50-680Z",
+    "flexion_split": "First 60% for training, next 20 samples discarded, remainder for test",
+    "window_counts": {
+      "hand_flexion": 18,
+      "hand_neutral": 224
+    }
+  },
+  "donor_trial": "P01_S02_trial-02_2026-11-05T09-40-19-002Z",
+  "feature_window_seconds": 1,
+  "seed": 42,
+  "models": {
+    "measured_only": {
+      "train_window_counts": {
+        "hand_flexion": 34,
+        "hand_neutral": 504
+      },
+      "added_windows": 0,
+      "random_forest": {
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "error_f1": 1.0,
+        "error_precision": 1.0,
+        "error_recall": 1.0,
+        "roc_auc": 1.0,
+        "false_positives": 0,
+        "false_negatives": 0
+      },
+      "svm_rbf": {
+        "accuracy": 0.9545454545454546,
+        "macro_f1": 0.7680174291938998,
+        "error_f1": 0.56,
+        "error_precision": 1.0,
+        "error_recall": 0.3888888888888889,
+        "roc_auc": 0.9985119047619048,
+        "false_positives": 0,
+        "false_negatives": 11
+      }
+    },
+    "linear_interpolation": {
+      "train_window_counts": {
+        "hand_flexion": 34,
+        "hand_neutral": 836
+      },
+      "added_windows": 332,
+      "random_forest": {
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "error_f1": 1.0,
+        "error_precision": 1.0,
+        "error_recall": 1.0,
+        "roc_auc": 1.0,
+        "false_positives": 0,
+        "false_negatives": 0
+      },
+      "svm_rbf": {
+        "accuracy": 0.9710743801652892,
+        "macro_f1": 0.8716180371352785,
+        "error_f1": 0.7586206896551724,
+        "error_precision": 1.0,
+        "error_recall": 0.6111111111111112,
+        "roc_auc": 0.994047619047619,
+        "false_positives": 0,
+        "false_negatives": 7
+      }
+    },
+    "donor_pattern": {
+      "train_window_counts": {
+        "hand_flexion": 34,
+        "hand_neutral": 836
+      },
+      "added_windows": 332,
+      "random_forest": {
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "error_f1": 1.0,
+        "error_precision": 1.0,
+        "error_recall": 1.0,
+        "roc_auc": 0.9999999999999999,
+        "false_positives": 0,
+        "false_negatives": 0
+      },
+      "svm_rbf": {
+        "accuracy": 0.9710743801652892,
+        "macro_f1": 0.8716180371352785,
+        "error_f1": 0.7586206896551724,
+        "error_precision": 1.0,
+        "error_recall": 0.6111111111111112,
+        "roc_auc": 0.9955357142857143,
+        "false_positives": 0,
+        "false_negatives": 7
+      }
+    }
+  },
+  "limitations": "Fixed real-only test set shared across recipes. The neutral test trial and donor are disjoint. Both portions of the flexion recording come from the same trial and subject; the result is exploratory. Hand extension is absent. Overlapping windows are not independent trials."
+}

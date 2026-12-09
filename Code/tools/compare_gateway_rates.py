@@ -19,6 +19,11 @@ from urllib.request import urlopen
 
 import paho.mqtt.client as mqtt
 
+try:
+    from imu_stream import expand_message
+except ImportError:  # run from the repo root
+    from tools.imu_stream import expand_message
+
 
 @dataclass
 class StreamStats:
@@ -79,6 +84,7 @@ def main() -> int:
         nonlocal selected_gateway
         try:
             data = json.loads(message.payload.decode("utf-8"))
+            expand_message(data)
         except (UnicodeDecodeError, json.JSONDecodeError):
             return
         if data.get("type") != "imu_stream" or not isinstance(data.get("nodes"), list):

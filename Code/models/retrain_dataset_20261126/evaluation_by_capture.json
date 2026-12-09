@@ -1,0 +1,182 @@
+{
+  "dataset": "Code/dataset",
+  "model": "svm_rbf",
+  "window_seconds": 1.0,
+  "seed": 42,
+  "grouped_by": "capture",
+  "unique_input_csv_files": 75,
+  "excluded_duplicate_files": [
+    "P01_S01_trial-01_2026-11-11T10-31-27-954Z_node3_ac276e5c0f7a_wrist_3 (1).csv"
+  ],
+  "total_action_windows": 4384,
+  "test_windows": 4289,
+  "accuracy": 0.8169736535322919,
+  "macro_recall_testable_classes": 0.8010274284403603,
+  "per_class": {
+    "case_extension": {
+      "capture_count": 1,
+      "correct": null,
+      "test_windows": 0,
+      "recall": null,
+      "precision": null,
+      "f1": null
+    },
+    "case_flexion": {
+      "capture_count": 1,
+      "correct": null,
+      "test_windows": 0,
+      "recall": null,
+      "precision": null,
+      "f1": null
+    },
+    "case_neutral": {
+      "capture_count": 12,
+      "correct": 2341,
+      "test_windows": 2809,
+      "recall": 0.8333926664293343,
+      "precision": 0.896591344312524,
+      "f1": 0.8638376383763837
+    },
+    "elbow_extension": {
+      "capture_count": 1,
+      "correct": null,
+      "test_windows": 0,
+      "recall": null,
+      "precision": null,
+      "f1": null
+    },
+    "elbow_neutral": {
+      "capture_count": 8,
+      "correct": 635,
+      "test_windows": 752,
+      "recall": 0.8444148936170213,
+      "precision": 0.5705300988319856,
+      "f1": 0.6809651474530831
+    },
+    "hand_neutral": {
+      "capture_count": 4,
+      "correct": 528,
+      "test_windows": 728,
+      "recall": 0.7252747252747253,
+      "precision": 0.9345132743362832,
+      "f1": 0.8167053364269141
+    }
+  },
+  "confusion_matrix_labels": [
+    "case_extension",
+    "case_flexion",
+    "case_neutral",
+    "elbow_extension",
+    "elbow_neutral",
+    "hand_neutral"
+  ],
+  "confusion_matrix": [
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      2341,
+      0,
+      450,
+      18
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      98,
+      0,
+      635,
+      19
+    ],
+    [
+      0,
+      0,
+      172,
+      0,
+      28,
+      528
+    ]
+  ],
+  "folds": [
+    {
+      "fold": 1,
+      "train_windows": 3632,
+      "test_windows": 752,
+      "test_captures": [
+        "P01_S01_trial-01_2026-10-25T09-35-43-194Z",
+        "P01_S01_trial-01_2026-11-05T08-21-28-044Z",
+        "P01_S01_trial-01_2026-11-11T10-25-22-857Z",
+        "P01_S01_trial-01_2026-11-11T10-31-27-954Z",
+        "P01_S03_trial-01_2026-11-13T09-04-44-675Z",
+        "P02_S03_trial-02_2026-11-05T09-46-07-092Z"
+      ]
+    },
+    {
+      "fold": 2,
+      "train_windows": 3219,
+      "test_windows": 1165,
+      "test_captures": [
+        "P01_S01_trial-01_2026-11-05T08-57-22-933Z",
+        "P01_S01_trial-01_2026-11-05T09-13-53-645Z",
+        "P01_S01_trial-01_2026-11-13T08-47-18-836Z",
+        "P01_S01_trial-01_2026-11-14T09-35-30-968Z",
+        "P01_S02_trial-01_2026-11-12T08-09-13-626Z",
+        "P02_S02_trial-02_2026-11-05T09-45-04-302Z"
+      ]
+    },
+    {
+      "fold": 3,
+      "train_windows": 3499,
+      "test_windows": 885,
+      "test_captures": [
+        "P01_S01_trial-01_2026-11-05T08-21-02-692Z",
+        "P01_S01_trial-01_2026-11-05T08-57-45-837Z",
+        "P01_S01_trial-01_2026-11-12T08-04-03-392Z",
+        "P01_S02_trial-01_2026-11-13T09-03-28-886Z",
+        "P01_S04_trial-01_2026-11-13T09-25-22-185Z",
+        "P02_S02_trial-02_2026-10-25T09-48-49-930Z"
+      ]
+    },
+    {
+      "fold": 4,
+      "train_windows": 2897,
+      "test_windows": 1487,
+      "test_captures": [
+        "P01_S01_trial-01_2026-11-05T08-57-02-053Z",
+        "P01_S02_trial-01_2026-11-05T09-19-08-525Z",
+        "P01_S02_trial-01_2026-11-14T09-49-46-686Z",
+        "P01_S02_trial-02_2026-11-05T09-40-19-002Z",
+        "P01_S03_trial-01_2026-11-12T08-24-55-781Z",
+        "P01_S03_trial-01_2026-11-14T10-17-30-596Z"
+      ]
+    }
+  ],
+  "training_only_captures": [
+    "P01_S04_trial-01_2026-10-25T09-52-24-498Z",
+    "P03_S03_trial-03_2026-10-25T09-50-40-820Z",
+    "P05_S05_trial-05_2026-10-25T09-53-19-826Z"
+  ]
+}

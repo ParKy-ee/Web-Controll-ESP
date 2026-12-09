@@ -156,6 +156,25 @@ static std::string buildMessage(bool compact, int nodes, int perNode) {
   return out;
 }
 
+// planko-imu-v3 as buildImuStream() sends it: same node fields, but new
+// samples as rows[] arrays with rowKeys once per message.
+static std::string buildMessageV3(int nodes, int perNode) {
+  JsonDocument v2;
+  deserializeJson(v2, buildMessage(true, nodes, perNode));
+  v2["schema"] = "planko-imu-v3";
+  appendImuRowKeys(v2["rowKeys"].to<JsonArray>());
+  for (int n = 0; n < nodes; ++n) {
+    JsonObject o = v2["nodes"][n];
+    o.remove("samples");
+    JsonArray rows = o["rows"].to<JsonArray>();
+    for (int k = 0; k < perNode; ++k)
+      appendImuRow(rows, makeSample(n, k));
+  }
+  std::string out;
+  serializeJson(v2, out);
+  return out;
+}
+
 static void collectKeys(JsonVariantConst v, const std::string &path,
                         std::set<std::string> &keys) {
   if (v.is<JsonObjectConst>()) {
@@ -275,6 +294,42 @@ int main() {
   std::printf("compact row (%zu B): %s\n", row.size(), row.c_str());
   CHECK(row.find("-12.34,") != std::string::npos, "pitch prints short");
   CHECK(row.find("0000") == std::string::npos, "no float noise digits");
+
+  // v3 rows[]: every value equals the v2 samples[] object it replaces.
+  std::printf("\nplanko-imu-v3 rows[] vs v2 samples[] (3 nodes):\n");
+  for (int perNode : {1, 2, 4, 8}) {
+    const std::string v2 = buildMessage(true, 3, perNode);
+    const std::string v3 = buildMessageV3(3, perNode);
+    std::printf("  %d sample(s)/node: v2 %5zu B, v3 %5zu B (%.1f%% smaller)%s\n",
+                perNode, v2.size(), v3.size(),
+                100.0 * (1.0 - double(v3.size()) / v2.size()),
+                v3.size() <= cap ? "" : "  > cap");
+    CHECK(v3.size() < v2.size(), "v3 not smaller for %d/node", perNode);
+    JsonDocument a, b;
+    deserializeJson(a, v2);
+    deserializeJson(b, v3);
+    for (int n = 0; n < 3; ++n) {
+      JsonArrayConst samples = a["nodes"][n]["samples"];
+      JsonArrayConst rows = b["nodes"][n]["rows"];
+      CHECK(samples.size() == rows.size(), "row count");
+      for (size_t k = 0; k < rows.size(); ++k) {
+        JsonObjectConst sv = samples[k];
+        JsonArrayConst r = rows[k];
+        CHECK(r.size() == 12, "row width");
+        CHECK(r[0] == sv["seq"] && r[1] == sv["ts"], "seq/ts");
+        const char *angles[] = {"pitch", "roll", "yaw"};
+        for (int x = 0; x < 3; ++x) {
+          CHECK(r[2 + x].as<double>() == sv[angles[x]].as<double>(), "%s", angles[x]);
+          CHECK(r[5 + x].as<double>() == sv["accel"][x].as<double>(), "accel");
+          CHECK(r[8 + x].as<double>() == sv["gyro"][x].as<double>(), "gyro");
+        }
+        CHECK((r[11].as<int>() == 1) == sv["calibrated"].as<bool>(), "cal");
+        CHECK(sv["boot_id"] == b["nodes"][n]["boot_id"], "boot_id from node");
+      }
+    }
+  }
+  // 8/node (the full catch-up batch) must now fit in one message.
+  CHECK(buildMessageV3(3, 8).size() <= cap, "v3 8/node batch over cap");
 
   std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "PASSED",
               failures, failures == 1 ? "" : "s");

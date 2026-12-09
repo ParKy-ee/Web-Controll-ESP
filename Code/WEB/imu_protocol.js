@@ -2,6 +2,29 @@
    Python imu_features.window_features remains the train/inference extractor. */
 (function (root) {
   'use strict';
+  // planko-imu-v3 sends each node's new samples as rows (arrays in rowKeys
+  // order) to keep Gateway messages small. Expand them in place into the v2
+  // samples[] objects every consumer reads; v2 messages pass through.
+  // Mirrors tools/imu_stream.py expand_message.
+  const DEFAULT_ROW_KEYS = ['seq', 'ts', 'pitch', 'roll', 'yaw', 'ax', 'ay', 'az', 'gx', 'gy', 'gz', 'cal'];
+  function expandMessage(message) {
+    if (!message || !Array.isArray(message.nodes)) return message;
+    const keys = Array.isArray(message.rowKeys) ? message.rowKeys : DEFAULT_ROW_KEYS;
+    const at = Object.fromEntries(keys.map((key, index) => [key, index]));
+    for (const node of message.nodes) {
+      if (!node || !Array.isArray(node.rows)) continue;
+      node.samples = node.rows.filter(Array.isArray).map(row => ({
+        boot_id: node.boot_id, seq: row[at.seq], ts: row[at.ts],
+        valid: true, calibrated: row[at.cal] === 1, isMock: false,
+        relative_orientation_valid: false,
+        pitch: row[at.pitch], roll: row[at.roll], yaw: row[at.yaw],
+        accel: [row[at.ax], row[at.ay], row[at.az]],
+        gyro: [row[at.gx], row[at.gy], row[at.gz]]
+      }));
+      delete node.rows;
+    }
+    return message;
+  }
   function sampleFromMessage(message, node, context) {
     if (message.units?.accel !== 'm/s^2' || message.units?.gyro !== 'rad/s') {
       throw new Error('Firmware units missing or incompatible; update Gateway firmware');
@@ -95,15 +118,27 @@
     start(gatewayId, metadata, now = Date.now()) {
       if (!gatewayId) throw new Error('Select a Gateway before recording');
       this.gatewayId = gatewayId;
+      this.boundarySamples = new Map();
+      this.targetHz = null;
+      this.beginTrial(metadata, now);
+    }
+    continueTrial(trialId, now = Date.now()) {
+      for (const [key, stream] of this.streams) {
+        const previous = stream.window.rows.at(-1);
+        if (previous) this.boundarySamples.set(key, previous);
+      }
+      this.beginTrial({...this.metadata, trial_id: trialId}, now);
+    }
+    beginTrial(metadata, now) {
       this.metadata = {...metadata};
       this.startedAt = now;
       this.stoppedAt = null;
       this.streams.clear();
-      this.targetHz = null;
       this.active = true;
     }
     ingest(message, labels, annotation, now = Date.now()) {
       if (!this.active || message.gateway?.clientId !== this.gatewayId) return;
+      expandMessage(message);
       // Gateways before IMU_SAMPLE_HZ was configurable do not report it and ran at 20 Hz.
       if (Number.isFinite(message.gateway.imuSampleHz)) this.targetHz = message.gateway.imuSampleHz;
       for (const node of message.nodes || []) {
@@ -133,7 +168,8 @@
             continue;
           }
           row.stream_epoch = `${this.gatewayId}:${row.stream_epoch}`;
-          const previous = stream.window.rows.at(-1);
+          // A continuous capture can resend the last sample across a Trial boundary.
+          const previous = stream.window.rows.at(-1) || this.boundarySamples.get(key);
           const sameEpoch = previous && previous.stream_epoch === row.stream_epoch;
           if (sameEpoch && previous.seq === row.seq) { stream.duplicates++; continue; }
           const delta = previous ? (row.seq - previous.seq + 65536) % 65536 : 1;
@@ -182,7 +218,7 @@
           phase_reviewed_samples: s.rows.filter(r => r.phase_annotation_reviewed).length}))};
     }
   }
-  const api = {sampleFromMessage, SampleWindow, MultiNodeRecorder, nodeKey, trainingBody, observedRate,
+  const api = {expandMessage, sampleFromMessage, SampleWindow, MultiNodeRecorder, nodeKey, trainingBody, observedRate,
     CSV_COLUMNS, csv};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlanKOImu = api;

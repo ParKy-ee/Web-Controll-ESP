@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlanKO · Hand Plank Live</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", Tahoma, sans-serif; color: #edf3ee; background: #101714; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 940px; margin: auto; padding: clamp(20px, 5vw, 48px); }
+    header { margin-bottom: 24px; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.75rem, 5vw, 2.7rem); }
+    h2 { margin: 0 0 14px; font-size: 1.15rem; }
+    p { margin: 0; line-height: 1.55; }
+    .muted { color: #afc3b6; }
+    section { padding: 18px 20px; border: 1px solid #374b41; border-radius: 12px; margin-bottom: 16px; background: #151f1a; }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 14px; }
+    label { display: grid; gap: 6px; font-size: .9rem; }
+    input, select, button { font: inherit; padding: 9px 12px; border: 1px solid #547062; border-radius: 7px; min-width: 0; }
+    input, select { background: #101714; color: inherit; width: 100%; }
+    button { background: #a6e8c2; color: #10221a; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid #c3f5d7; outline-offset: 3px; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
+    .result { display: grid; gap: 10px; }
+    .result h2 { margin: 0; }
+    #prediction { font-size: clamp(1.35rem, 4vw, 2.15rem); color: #a6e8c2; overflow-wrap: anywhere; }
+    #prediction[data-label="hand_flexion"] { color: #ffd29b; }
+    dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 7px 0 0; }
+    dt { color: #afc3b6; font-size: .875rem; }
+    dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+    .reference { max-width: 280px; }
+  </style>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+  <script defer src="/imu_protocol.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Hand Plank Live</h1>
+    <p class="muted">ทดสอบท่าปกติกับท่างอจาก IMU หลังล่าง (lumbar) ผ่าน MQTT</p>
+  </header>
+  <section>
+    <h2>เชื่อมต่อ Gateway</h2>
+    <form id="connection">
+      <div class="fields">
+        <label>MQTT WebSocket URL<input id="broker" type="url" value="ws://10.81.195.65:9001/mqtt" required></label>
+        <label>Gateway ID <input id="gateway" placeholder="เว้นว่างเพื่อเลือกตัวแรกที่ส่งข้อมูลหลังล่าง"></label>
+        <label>โมเดล<select id="algorithm"><option value="random_forest">Random Forest</option><option value="svm_rbf">SVM (RBF)</option></select></label>
+      </div>
+      <div class="actions">
+        <button id="connect" disabled>เริ่มทดสอบ</button>
+        <p id="status" class="muted" role="status">กำลังตรวจเซิร์ฟเวอร์โมเดล</p>
+      </div>
+    </form>
+    <p id="modelInfo" class="muted"></p>
+  </section>
+  <section class="result">
+    <h2>ผลทำนายสด</h2>
+    <strong id="prediction" aria-live="polite">รอการเชื่อมต่อ</strong>
+    <p id="reason" class="muted">ผลจะปรากฏเมื่อมีข้อมูล IMU ต่อเนื่องครบหนึ่งช่วง</p>
+    <dl>
+      <div><dt>คะแนนท่างอ</dt><dd id="score">—</dd></div>
+      <div><dt>อัตรารับ IMU</dt><dd id="rate">—</dd></div>
+      <div><dt>ช่วงต่อเนื่อง</dt><dd id="window">—</dd></div>
+      <div><dt>เลขลำดับขาดสะสม</dt><dd id="gaps">0</dd></div>
+      <div><dt>เวลาเรียกโมเดล</dt><dd id="latency">—</dd></div>
+    </dl>
+  </section>
+  <section>
+    <label class="reference">ท่าที่กำลังทำจริง (เลือกเอง)
+      <select id="reference">
+        <option value="">ไม่ระบุ</option>
+        <option value="hand_neutral">ท่าปกติ</option>
+        <option value="hand_flexion">ท่างอ</option>
+      </select>
+    </label>
+    <p id="match" class="muted"></p>
+  </section>
+</main>
+<script>
+  window.addEventListener("DOMContentLoaded", async () => {
+    const byId = id => document.getElementById(id);
+    const write = (id, value) => {
+      const node = byId(id);
+      if (node.textContent !== value) node.textContent = value;
+    };
+    const labels = {hand_neutral: "ท่าปกติ", hand_flexion: "ท่างอ"};
+    const reasons = {
+      warming_up: "รอข้อมูลต่อเนื่องให้ครบหนึ่งช่วง",
+      stream_reset: "ข้อมูลขาดช่วง กำลังเริ่มสะสมใหม่",
+      low_sample_rate: "จำนวนจุดในช่วงต่ำกว่าที่โมเดลต้องใช้",
+      invalid_sample: "พบตัวอย่าง IMU ที่ใช้ไม่ได้",
+      invalid_window: "ช่วงข้อมูลมีค่า IMU หรือ timestamp ที่ใช้ไม่ได้",
+      unsupported_sensor_context: "โมเดลหน้านี้รับเฉพาะ IMU หลังล่าง"
+    };
+    const params = new URLSearchParams(location.search);
+    if (params.has("broker")) byId("broker").value = params.get("broker");
+    if (params.has("gateway")) byId("gateway").value = params.get("gateway");
+    let meta, collector, client, connected = false, gateway = "", pinnedSensor = "", generation = 0;
+    let revision = 0, latestSampleAt = 0, handledSeq = null, lastLabel = "", missing = 0;
+    let arrivals = [], busy = false, tick = 0;
+
+    function compare() {
+      const reference = byId("reference").value;
+      write("match", reference && lastLabel
+        ? (reference === lastLabel ? "ผลทำนายตรงกับท่าที่เลือก" : "ผลทำนายต่างจากท่าที่เลือก")
+        : "");
+    }
+
+    function show(label, detail, score = null, latency = null) {
+      lastLabel = labels[label] ? label : "";
+      byId("prediction").dataset.label = lastLabel;
+      write("prediction", lastLabel ? `${labels[label]} · ${label}` : "ยังไม่ทำนาย");
+      write("reason", detail);
+      write("score", score === null ? "—" : `${(100 * score).toFixed(1)}%`);
+      write("latency", latency === null ? "—" : `${latency} ms`);
+      compare();
+    }
+
+    function resetWindow(detail) {
+      revision++;
+      collector.reset();
+      handledSeq = null;
+      show("", detail);
+    }
+
+    function stop(detail) {
+      generation++;
+      connected = false;
+      const old = client;
+      client = null;
+      if (old?.isConnected()) old.disconnect();
+      clearInterval(tick);
+      byId("broker").disabled = byId("gateway").disabled = false;
+      write("connect", "เริ่มทดสอบ");
+      write("status", detail);
+      resetWindow(detail);
+      write("rate", "—");
+      write("window", "—");
+    }
+
+    function receive(packet) {
+      if (!connected || packet.retained) return;
+      let message;
+      try { message = JSON.parse(packet.payloadString); } catch { return; }
+      const id = message?.gateway?.clientId;
+      if (!id || (gateway && gateway !== id) || message.type !== "imu_stream" || !Array.isArray(message.nodes)) return;
+      for (const node of message.nodes) {
+        if (node?.mount_site !== "lumbar") continue;
+        const sensor = node.sensor_uid || String(node.nodeId);
+        if (pinnedSensor && pinnedSensor !== sensor) continue;
+        for (const sample of Array.isArray(node.samples) ? node.samples : [node]) {
+          let row;
+          try {
+            row = PlanKOImu.sampleFromMessage(message, {...node, ...sample}, {
+              mount_site: "lumbar", body_part: node.body_part, side: "unknown"
+            });
+          } catch {
+            if (pinnedSensor === sensor) resetWindow("รอข้อมูล IMU จริงที่อ่านได้จาก Gateway");
+            continue;
+          }
+          row.body_part = PlanKOImu.trainingBody(row);
+          if (row.body_part !== "lumbar" || row.side !== "unknown") continue;
+          gateway = id;
+          pinnedSensor = sensor;
+          write("status", `MQTT เชื่อมต่อ · ${gateway}`);
+          const previous = collector.rows.at(-1);
+          if (previous?.stream_epoch === row.stream_epoch) {
+            const delta = (row.seq - previous.seq + 65536) % 65536;
+            if (delta === 0 || delta > 32768 || row.device_time_s <= previous.device_time_s) continue;
+            missing += delta - 1;
+          }
+          collector.add(row);
+          if (previous && collector.rows.length === 1) {
+            revision++;
+            handledSeq = null;
+            show("", reasons.stream_reset);
+          }
+          latestSampleAt = performance.now();
+          arrivals.push(latestSampleAt);
+        }
+      }
+    }
+
+    async function update() {
+      if (!connected) return;
+      const now = performance.now();
+      arrivals = arrivals.filter(time => now - time <= 2000);
+      const elapsed = arrivals.at(-1) - arrivals[0];
+      write("rate", elapsed > 0 && arrivals.length > 1
+        ? `${((arrivals.length - 1) * 1000 / elapsed).toFixed(1)} Hz` : "—");
+      write("gaps", String(missing));
+      if (!latestSampleAt || now - latestSampleAt > 1200) {
+        if (collector.rows.length) resetWindow("สัญญาณหยุดส่ง กำลังรอข้อมูลใหม่");
+        write("window", "—");
+        return;
+      }
+      const rows = collector.rows.slice();
+      if (!rows.length) {
+        write("window", "—");
+        return;
+      }
+      const latest = rows.at(-1);
+      write("window", `${(latest.device_time_s - rows[0].device_time_s).toFixed(2)} s · ${rows.length} จุด`);
+      if (!collector.ready() || busy || handledSeq === latest.seq) return;
+      const current = generation, windowRevision = revision;
+      busy = true;
+      handledSeq = latest.seq;
+      try {
+        const response = await fetch("/api/hand-model/predict", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({algorithm: byId("algorithm").value, rows}),
+          signal: AbortSignal.timeout(3000)
+        });
+        const result = await response.json();
+        if (current !== generation || windowRevision !== revision) return;
+        if (!response.ok) throw new Error(result.error || response.status);
+        show(result.label, reasons[result.reason] || "คะแนนจากโมเดลสำหรับท่างอ",
+          result.flexion_score ?? null, Math.round(performance.now() - now));
+      } catch {
+        if (current === generation && windowRevision === revision) {
+          show("", "เรียกเซิร์ฟเวอร์โมเดลไม่สำเร็จ");
+        }
+      } finally {
+        busy = false;
+      }
+    }
+
+    byId("reference").addEventListener("change", compare);
+    byId("algorithm").addEventListener("change", () => {
+      if (connected) resetWindow("เปลี่ยนโมเดลแล้ว กำลังสะสมข้อมูลใหม่");
+    });
+    byId("connection").addEventListener("submit", event => {
+      event.preventDefault();
+      if (client) { stop("หยุดการทดสอบ"); return; }
+      try {
+        const target = new URL(byId("broker").value.trim());
+        if (!["ws:", "wss:"].includes(target.protocol)) throw new Error("ใช้ URL แบบ ws:// หรือ wss://");
+        if (!window.Paho?.MQTT || !window.PlanKOImu) throw new Error("โหลดไลบรารี MQTT หรือ IMU ไม่สำเร็จ");
+        gateway = byId("gateway").value.trim();
+        pinnedSensor = "";
+        latestSampleAt = 0;
+        missing = 0;
+        arrivals = [];
+        write("gaps", "0");
+        resetWindow("กำลังรอข้อมูลจาก Gateway");
+        const current = ++generation;
+        const path = (target.pathname === "/" ? "/mqtt" : target.pathname) + target.search;
+        const mqtt = new Paho.MQTT.Client(target.hostname,
+          Number(target.port || (target.protocol === "wss:" ? 443 : 80)), path,
+          `planko-hand-${Math.random().toString(16).slice(2)}`);
+        client = mqtt;
+        mqtt.onMessageArrived = packet => { if (current === generation) receive(packet); };
+        mqtt.onConnectionLost = () => { if (current === generation) stop("MQTT หลุด กดเริ่มทดสอบเพื่อเชื่อมต่อใหม่"); };
+        byId("broker").disabled = byId("gateway").disabled = true;
+        write("connect", "หยุด");
+        write("status", "กำลังเชื่อมต่อ MQTT");
+        mqtt.connect({
+          useSSL: target.protocol === "wss:", cleanSession: true, mqttVersion: 4, timeout: 5,
+          onSuccess: () => {
+            if (current !== generation) { mqtt.disconnect(); return; }
+            connected = true;
+            mqtt.subscribe("planko/imu", {
+              onFailure: () => { if (current === generation) stop("สมัครรับ topic planko/imu ไม่สำเร็จ"); }
+            });
+            write("status", "MQTT เชื่อมต่อ · รอ IMU หลังล่าง");
+            tick = setInterval(update, 250);
+          },
+          onFailure: () => { if (current === generation) stop("เชื่อมต่อ MQTT ไม่สำเร็จ ตรวจ URL และเครือข่าย"); }
+        });
+      } catch (error) { stop(error.message); }
+    });
+
+    try {
+      const response = await fetch("/api/hand-model");
+      if (!response.ok) throw new Error();
+      meta = await response.json();
+      collector = new PlanKOImu.SampleWindow(meta.window_seconds, meta.gap_reset_seconds);
+      const training = meta.training === "pattern" ? "ฝึกด้วยข้อมูลจริงร่วมกับข้อมูลเติมอิงรูปแบบ" : "ฝึกด้วยข้อมูลจริง";
+      write("modelInfo", `${meta.sampling_hz} Hz · window ${meta.window_seconds} s · ${training}`);
+      write("status", "โมเดลพร้อม");
+      byId("connect").disabled = false;
+    } catch {
+      write("status", "โหลดโมเดลไม่ได้ เปิดหน้านี้ผ่าน tools/serve_hand_model.py");
+    }
+  });
+</script>
+</body>
+</html>

@@ -32,6 +32,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Iterable
 
+try:
+    from imu_stream import expand_message
+except ImportError:  # run from the repo root
+    from tools.imu_stream import expand_message
+
 TARGET_HZ = 20.0
 STABLE_FLOOR_HZ = 18.0  # a 1-second window below this counts as "unstable"
 
@@ -283,7 +288,7 @@ def load_jsonl(path: str) -> list[tuple[float, dict]]:
             if not line:
                 continue
             row = json.loads(line)
-            events.append((float(row["t"]), row["msg"]))
+            events.append((float(row["t"]), expand_message(row["msg"])))
     return events
 
 
@@ -312,6 +317,7 @@ def capture(host: str, port: int, topic: str, duration: float, gateway: str,
         t = time.monotonic()
         try:
             msg = json.loads(message.payload.decode("utf-8"))
+            expand_message(msg)
         except (UnicodeDecodeError, json.JSONDecodeError):
             return
         gw_id = (msg.get("gateway") or {}).get("clientId")

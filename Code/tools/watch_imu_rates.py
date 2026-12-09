@@ -17,6 +17,11 @@ from dataclasses import dataclass
 
 import paho.mqtt.client as mqtt
 
+try:
+    from imu_stream import expand_message
+except ImportError:  # run from the repo root
+    from tools.imu_stream import expand_message
+
 
 @dataclass
 class NodeStats:
@@ -119,6 +124,7 @@ def main() -> int:
         now = time.monotonic()
         try:
             data = json.loads(message.payload.decode("utf-8"))
+            expand_message(data)
         except (UnicodeDecodeError, json.JSONDecodeError):
             state["malformed"] += 1
             return

@@ -54,11 +54,15 @@ const blobs = new Map();
 const context = {
   PlanKOImu: protocol, console,
   URLSearchParams,
-  location: {search: '', hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1'},
+  location: {search: '?broker=127.0.0.1', hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1'},
   navigator: {onLine: true}, TextEncoder,
   document: {getElementById: id => {
-    assert.ok(elements.has(id), `Unknown DOM id: ${id}`); return elements.get(id);
-  }, createElement: tag => new Element(tag), querySelectorAll: () => [], body: new Element('body')},
+    return elements.get(id) || null;
+  }, createTextNode: value => value, createElement: tag => {
+    const element = new Element(tag);
+    Object.defineProperty(element, 'id', {set: id => elements.set(id, element)});
+    return element;
+  }, querySelectorAll: () => [], body: new Element('body')},
   Option: function(text, value) { const e = new Element('option'); e.value = value; e.textContent = text; return e; },
   Date: class extends Date { static now() { return wall; } },
   performance: {now: () => wall}, setInterval() {}, setTimeout() {}, clearTimeout() {},
@@ -69,7 +73,7 @@ const context = {
     constructor(host, port, route) { assert.equal(host, '127.0.0.1'); assert.equal(port, 9001); assert.equal(route, '/mqtt'); client = this; }
     isConnected() { return true; }
     connect(options) { assert.equal(options.mqttVersion, 4); options.onSuccess(); }
-    subscribe(topic, options) { assert.equal(topic, 'planko/imu'); options.onSuccess(); }
+    subscribe(topic, options) { assert.ok(['planko/imu', 'planko/pressure'].includes(topic)); options.onSuccess(); }
     disconnect() {}
   }}}
 };
@@ -93,6 +97,10 @@ elements.get('sharedActionLabel').value = 'case_flexion';
 elements.get('guidedTimerCheck').checked = false;
 elements.get('recStartBtn').click();
 assert.equal(elements.get('gatewayFilter').disabled, true);
+assert.equal(elements.get('recMarkBtn').disabled, false);
+elements.get('recMarkBtn').click();
+assert.equal(elements.get('recTrialId').value, 'trial-01');
+assert.equal(elements.get('recDownloadList').children.length, 0);
 // Rendering is paused and a different (offline) node is selected; capture must continue for BOTH live nodes.
 elements.get('pauseBtn').click();
 elements.get('nodeSelect').value = '4';
@@ -100,11 +108,39 @@ elements.get('nodeSelect').fire('change');
 for (let i = 1; i <= 40; i++) { wall += 50; send(i); }
 send(41, 'another-gateway');
 assert.equal(vm.runInContext('[...datasetRecorder.streams.values()].every(s => s.rows.length === 40)', context), true);
-elements.get('recStopBtn').click();
+elements.get('recMarkBtn').click();
+assert.equal(elements.get('recTrialId').value, 'trial-02');
+assert.equal(elements.get('gatewayFilter').disabled, true);
 assert.equal(elements.get('recDownloadList').children.length, 3);
+elements.get('recMarkBtn').click();
+assert.equal(elements.get('recTrialId').value, 'trial-02');
+send(40); // A repeated latest sample belongs to the completed Trial only.
+for (let i = 41; i <= 60; i++) { wall += 50; send(i); }
+assert.equal(vm.runInContext('[...datasetRecorder.streams.values()].every(s => s.rows.length === 20 && s.rows[0].host_elapsed_ms === 50 && s.rows.every(r => r.trial_id === "trial-02"))', context), true);
+elements.get('recStopBtn').click();
+assert.equal(elements.get('recTrialId').value, 'trial-03');
+assert.equal(elements.get('recDownloadList').children.length, 6);
 assert.equal(elements.get('gatewayFilter').disabled, false);
 assert.equal(elements.get('recDownloadAllBtn').disabled, false);
 assert.equal(vm.runInContext('datasetRecorder.manifest().streams.length', context), 2);
 assert.equal(vm.runInContext('[...datasetRecorder.streams.values()].every(s => s.rows.every(r => r.action_label === "case_flexion"))', context), true);
 assert.equal(vm.runInContext('[...captureNodes.values()].every(e => e.status.textContent.includes("20.0 Hz"))', context), true);
-console.log('PASS: actual index.html MQTT handlers, gateway pinning, one shared case label, simultaneous capture while display paused/offline, and two CSVs plus manifest');
+async function checkTrialExports() {
+  const files = elements.get('recDownloadList').children;
+  const manifests = files.filter(link => link.download.endsWith('_manifest.json'));
+  for (const [index, sampleCount] of [[0, 20], [1, 40]]) {
+    const manifest = JSON.parse(await blobs.get(manifests[index].href).text());
+    assert.equal(manifest.trial_id, index === 0 ? 'trial-02' : 'trial-01');
+    assert.equal(manifest.streams.length, 2);
+    for (const stream of manifest.streams) {
+      assert.equal(stream.samples, sampleCount);
+      const file = files.find(link => link.download === stream.file);
+      const rows = (await blobs.get(file.href).text()).trim().split(/\r?\n/);
+      const trialColumn = rows.shift().split(',').indexOf('trial_id');
+      assert.equal(rows.length, sampleCount);
+      assert.ok(rows.every(row => row.split(',')[trialColumn] === manifest.trial_id));
+    }
+  }
+  console.log('PASS: page MQTT capture, manual Trial rollover with separate CSVs and manifests, duplicate exclusion, and Stop & Save');
+}
+checkTrialExports().catch(error => { console.error(error); process.exitCode = 1; });

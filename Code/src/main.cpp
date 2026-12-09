@@ -522,6 +522,7 @@ void loop() {
 // ----------------------------------
 // ==============================================================================
 #include "dataset_page.h"
+#include "gateway_wifi_setup.h"
 #include "imu_stream_json.h"
 #include <NimBLEDevice.h>
 #include <Preferences.h>
@@ -538,13 +539,11 @@ void loop() {
 #include "rfp605_sensor.h"
 #endif
 
-// Wi-Fi Configuration
-const char *WIFI_SSID = "MMm";
-const char *WIFI_PASS = "123456789";
+constexpr uint8_t WifiSetupButtonPin = 9; // ESP32-C3 BOOT, active low.
 
 // Node -> BLE -> Gateway -> local Docker Mosquitto -> subscribers.
 // Update this destination if the PC's DHCP-assigned Wi-Fi address changes.
-const char *MQTT_BROKER = "10.81.195.65";
+char MQTT_BROKER[16] = "172.20.10.12";
 const uint16_t MQTT_PORT = 1883;
 const char *TOPIC_IMU = "planko/imu";
 const char *TOPIC_PAD = "planko/pad";
@@ -601,6 +600,10 @@ struct GatewayLinkStats {
   uint32_t pubMaxWindow = 0;
   uint32_t loopMaxWindow = 0;
   uint32_t windowStart = 0;
+  uint32_t pubOkWindow = 0; // successful planko/imu publishes this window
+  uint32_t pubPerSec10 = 0; // previous window, messages per second x10
+  uint32_t backlogMaxWindow = 0; // most samples one Node had waiting
+  uint32_t backlogMax = 0;       // previous window (/ IMU_SAMPLE_HZ = lag, s)
 };
 GatewayLinkStats linkStats;
 volatile uint32_t wifiDisconnectCount = 0;
@@ -642,7 +645,12 @@ void noteDuration(uint32_t &windowMax, uint32_t elapsed) {
 void rollLinkStatsWindow(uint32_t now) {
   if (now - linkStats.windowStart < 5000)
     return;
+  const uint32_t elapsed = now - linkStats.windowStart;
   linkStats.windowStart = now;
+  linkStats.pubPerSec10 = linkStats.pubOkWindow * 10000 / elapsed;
+  linkStats.pubOkWindow = 0;
+  linkStats.backlogMax = linkStats.backlogMaxWindow;
+  linkStats.backlogMaxWindow = 0;
   linkStats.pubMaxMs = linkStats.pubMaxWindow;
   linkStats.loopMaxMs = linkStats.loopMaxWindow;
   linkStats.pubMaxWindow = 0;
@@ -1553,7 +1561,7 @@ struct StreamCursor {
   size_t remaining[MAX_NODES]; // samples still queued after this message
 };
 
-// Fills doc with one planko-imu-v2 message carrying up to batchLimit new
+// Fills doc with one planko-imu-v3 message carrying up to batchLimit new
 // samples per node. Returns the number of connected nodes.
 int buildImuStream(JsonDocument &doc, size_t batchLimit, uint32_t mqttSeq,
                    bool includeDiagnostics, StreamCursor &cursorOut) {
@@ -1565,7 +1573,8 @@ int buildImuStream(JsonDocument &doc, size_t batchLimit, uint32_t mqttSeq,
 
   const unsigned long now = millis();
   doc["type"] = "imu_stream";
-  doc["schema"] = "planko-imu-v2";
+  doc["schema"] = "planko-imu-v3";
+  appendImuRowKeys(doc["rowKeys"].to<JsonArray>());
   doc["units"]["accel"] = "m/s^2";
   doc["units"]["gyro"] = "rad/s";
   doc["units"]["orientation"] = "degrees";
@@ -1654,7 +1663,10 @@ int buildImuStream(JsonDocument &doc, size_t batchLimit, uint32_t mqttSeq,
 
     JsonObject n = nodes.add<JsonObject>();
     n["nodeId"] = i + 1;
-    appendBatteryJson(n, i);
+    // Battery changes slowly and training does not use it: send it with the
+    // ~1 Hz diagnostics only (subscribers keep the last value in between).
+    if (includeDiagnostics)
+      appendBatteryJson(n, i);
     n["sensor_uid"] = nodeSensorUids[i];
     n["mount_site"] = nodeConfigs[i].mountSite;
     n["body_part"] = nodeConfigs[i].bodyPart;
@@ -1703,9 +1715,9 @@ int buildImuStream(JsonDocument &doc, size_t batchLimit, uint32_t mqttSeq,
       acc.add(imuRound(nodesTelemetry[i].az, 1000.0));
     }
 
-    JsonArray batch = n["samples"].to<JsonArray>();
+    JsonArray batch = n["rows"].to<JsonArray>();
     for (size_t j = 0; j < newSampleCount; ++j)
-      appendImuSampleRow(batch, newSamples[j], nodeBootId);
+      appendImuRow(batch, newSamples[j]);
   }
   return connectedCount;
 }
@@ -1772,6 +1784,7 @@ bool publishImuStream() {
   }
   if (pubOk) {
     lastMqttPublishOkMs = millis();
+    ++linkStats.pubOkWindow;
     if (includeDiagnostics)
       lastDiagnosticsMs = millis();
     bool backlogRemaining = false;
@@ -1781,6 +1794,7 @@ bool publishImuStream() {
       mqttPublishedSequence[i] = cursor.sequence[i];
       mqttPublishedBootId[i] = cursor.bootId[i];
       mqttPublishedCursorValid[i] = true;
+      noteDuration(linkStats.backlogMaxWindow, cursor.remaining[i]);
       if (cursor.remaining[i] > 0)
         backlogRemaining = true;
     }
@@ -1944,6 +1958,21 @@ void handleSerialSimulator() {
     Serial.println("Type 'L1' - 'L8' or 'R1' - 'R8' to trigger pad event");
     Serial.println("Type 'RFP' or 'PRESSURE' to read RFP-602 sensor");
     Serial.println("Type 'STATUS' to see connected BLE nodes & stats");
+    Serial.println("Type 'WIFIPIN' to show the BLE Wi-Fi setup name and PIN");
+    Serial.println("Type 'WIFISETUP' to restart into BLE Wi-Fi setup");
+    return;
+  }
+
+  if (input == "WIFISETUP") {
+    GatewayWifiSetup::requestOnRestart();
+    return;
+  }
+  if (input == "WIFICONFIG?" || input.startsWith(GatewayWifiSetup::SerialCommand)) {
+    GatewayWifiSetup::handleSerialLine(input.c_str());
+    return;
+  }
+  if (input == "WIFIPIN") {
+    GatewayWifiSetup::printPin();
     return;
   }
 
@@ -2368,7 +2397,9 @@ void bleManagerTask(void *) {
 void setup() {
   Serial.begin(115200);
 #if !defined(RFP605_GATEWAY_INTEGRATION)
-  Serial.setTxTimeoutMs(0);
+  // HWCDC decrements an unsigned retry counter if the host stops reading.
+  Serial.setTxTimeoutMs(1);
+  pinMode(WifiSetupButtonPin, INPUT_PULLUP);
 #endif
   // Give USB CDC time to attach
   for (int i = 0; i < 20 && !Serial; i++) {
@@ -2409,6 +2440,7 @@ void setup() {
   }
 
   // Connect to Wi-Fi
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   esp_wifi_set_ps(WIFI_PS_NONE);
@@ -2440,56 +2472,11 @@ void setup() {
     }
   });
 
-  WiFi.disconnect(true, true); // Clear any stale NVS credentials / Wi-Fi state
-  delay(200);
-
-  Serial.println("🔍 [WIFI] Scanning available Wi-Fi networks...");
-  int n = WiFi.scanNetworks();
-  Serial.printf("📡 [WIFI] Found %d networks:\n", n);
-  int targetChannel = 0;
-  for (int i = 0; i < n; ++i) {
-    Serial.printf("   - '%s' (RSSI: %d dBm, Ch: %d, Auth: %d)\n",
-                  WiFi.SSID(i).c_str(), static_cast<int>(WiFi.RSSI(i)),
-                  static_cast<int>(WiFi.channel(i)), WiFi.encryptionType(i));
-    if (WiFi.SSID(i) == WIFI_SSID) {
-      targetChannel = WiFi.channel(i);
-    }
-  }
-  WiFi.scanDelete();
-
-  // Enable PMF (Protected Management Frames) for compatibility with modern
-  // Wi-Fi routers
-  wifi_config_t current_conf = {};
-  if (esp_wifi_get_config(WIFI_IF_STA, &current_conf) == ESP_OK) {
-    current_conf.sta.pmf_cfg.capable = true;
-    current_conf.sta.pmf_cfg.required = false;
-    esp_wifi_set_config(WIFI_IF_STA, &current_conf);
-  }
-
   WiFi.setTxPower(
       WIFI_POWER_8_5dBm); // Use reduced TX power during association.
   Serial.println(
       "🌐 [WIFI] DHCP enabled: requesting IP, gateway and DNS from Wi-Fi AP");
-  Serial.printf("⏳ [WIFI] Connecting to SSID: '%s'...\n", WIFI_SSID);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-    attempts++;
-    if (attempts % 30 == 0) {
-      Serial.printf("\n⏳ Still connecting to '%s' (Attempt %d). Retrying...\n",
-                    WIFI_SSID, attempts);
-      WiFi.disconnect();
-      delay(200);
-      if (targetChannel > 0) {
-        WiFi.begin(WIFI_SSID, WIFI_PASS, targetChannel);
-      } else {
-        WiFi.begin(WIFI_SSID, WIFI_PASS);
-      }
-    }
-  }
-  Serial.println();
+  GatewayWifiSetup::connectOrProvision(MQTT_BROKER);
 
   Serial.printf("🎉 Wi-Fi Connected! IP: %s\n",
                 WiFi.localIP().toString().c_str());
@@ -2530,7 +2517,10 @@ void setup() {
 
   Serial.println("👉 [INIT] Step 2: Initializing NimBLEDevice...");
   Serial.flush();
-  NimBLEDevice::init("PlanKO_Gateway");
+  // One name in setup and normal mode so the browser finds the same device.
+  char bleName[24];
+  GatewayWifiSetup::deviceName(bleName);
+  NimBLEDevice::init(bleName);
   // The nodes already transmit at +9 dBm, but the central's packets must
   // reach the node too (it opens every connection event). The gateway was
   // left at the controller default; match the nodes.
@@ -2540,6 +2530,12 @@ void setup() {
   const int mtuResult = NimBLEDevice::setMTU(64);
   Serial.printf("[BLE] Preferred ATT MTU 64: %s\n",
                 mtuResult == 0 ? "ready" : "failed");
+
+  // Keep BLE Wi-Fi setup reachable while streaming, so the SSID and MQTT
+  // broker can be changed at any time (saved values survive a firmware upload).
+  // Must run before scanning or any connection: NimBLE can only register
+  // GATT services while the host has no GAP activity (else it asserts).
+  GatewayWifiSetup::beginNormalMode();
 
   Serial.println("👉 [INIT] Step 3: Configuring BLE Scan...");
   Serial.flush();
@@ -2566,6 +2562,19 @@ void setup() {
 
 void loop() {
   const uint32_t loopStart = millis();
+#if !defined(RFP605_GATEWAY_INTEGRATION)
+  static bool setupButtonPressed = false;
+  static uint32_t setupButtonSince = 0;
+  const bool setupButtonDown = digitalRead(WifiSetupButtonPin) == LOW;
+  if (setupButtonDown && !setupButtonPressed)
+    setupButtonSince = loopStart;
+  if (!setupButtonDown && setupButtonPressed && loopStart - setupButtonSince >= 2000) {
+    // Restart after release so GPIO9 is high when the boot straps are read.
+    GatewayWifiSetup::requestOnRestart();
+  }
+  setupButtonPressed = setupButtonDown;
+#endif
+  GatewayWifiSetup::poll();
   rollLinkStatsWindow(loopStart);
   manageWifiTxPower();
   maintainMqttConnection();
@@ -2649,16 +2658,21 @@ void loop() {
 #else
     Serial.printf(
         "🌐 [GATEWAY] Wi-Fi: %s (%s, %d dBm) | MQTT: %s | BLE: %d/%u [%s] | "
-        "pubFails %u pubMax %ums loopMax %ums | Heap: %uB | Uptime: %lus\n",
+        "pub %u.%u/s backlog %u pubFails %u pubMax %ums loopMax %ums | setupBLE %s | "
+        "Heap: %uB | Uptime: %lus\n",
         (WiFi.status() == WL_CONNECTED) ? "ONLINE" : "OFFLINE",
         (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString().c_str()
                                         : "No IP",
         (WiFi.status() == WL_CONNECTED) ? static_cast<int>(WiFi.RSSI()) : 0,
         mqttClient.connected() ? "CONNECTED" : "DISCONNECTED", connectedCount,
         static_cast<unsigned>(EXPECTED_NODE_COUNT), nodesSummary,
+        static_cast<unsigned>(linkStats.pubPerSec10 / 10),
+        static_cast<unsigned>(linkStats.pubPerSec10 % 10),
+        static_cast<unsigned>(linkStats.backlogMax),
         static_cast<unsigned>(linkStats.pubFails),
         static_cast<unsigned>(linkStats.pubMaxMs),
         static_cast<unsigned>(linkStats.loopMaxMs),
+        GatewayWifiSetup::browserConnected() ? "connected" : "idle",
         static_cast<unsigned>(ESP.getFreeHeap()), now / 1000);
 #endif
   }

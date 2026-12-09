@@ -1,0 +1,54 @@
+{
+  "schema": "planko-interpolated-dataset-v1",
+  "source_manifest": "../../dataset/P01_S01_trial-01_2026-11-30T08-02-00-611Z_manifest.json",
+  "capture_id": "P01_S01_trial-01_2026-11-30T08-02-00-611Z",
+  "subject_id": "P01",
+  "session_id": "S01",
+  "trial_id": "trial-01",
+  "action_label": "hand_neutral",
+  "target_sampling_hz": 20,
+  "method": "One row per missing device sequence number between consecutive measured rows in each node. Linear interpolation for acceleration and gyro, shortest-arc interpolation for Euler angles, and linear interpolation of device boot time rounded to milliseconds. No extrapolation.",
+  "provenance": "sample_origin marks measured versus interpolated. On interpolated rows, host times estimate positions between the adjacent measured receive times, mqtt_seq=-1 means no actual packet, and source_missing_samples_before=0 means no original row. calibration_id=unavailable denotes absent calibration ID. Synthetic rows are also marked firmware_status=synthetic_interpolated. gap_before and missing_samples_before describe the output sequence; source_missing_samples_before preserves the original loss count for measured rows.",
+  "limitations": "Large gaps contain unknown motion. Device clocks are independent. This derived capture must not be used as an independent validation or test recording. Phase annotations remain unreviewed.",
+  "streams": [
+    {
+      "node_id": 1,
+      "mount_site": "upper_back",
+      "source_csv": "../../dataset/P01_S01_trial-01_2026-11-30T08-02-00-611Z_node1_ac276e5c3112_upper_back_1.csv",
+      "source_sha256": "dd0ef4ea5a144d28612c82399e2e500cbdb27c81443133e71ec176e78393775c",
+      "file": "P01_S01_trial-01_2026-11-30T08-02-00-611Z_node1_ac276e5c3112_upper_back_1_interpolated_20hz.csv",
+      "measured_samples": 112,
+      "interpolated_samples": 1050,
+      "total_samples": 1162,
+      "source_discontinuities": 50,
+      "max_source_gap_ms": 5853,
+      "output_rate_hz": 19.99
+    },
+    {
+      "node_id": 2,
+      "mount_site": "lumbar",
+      "source_csv": "../../dataset/P01_S01_trial-01_2026-11-30T08-02-00-611Z_node2_ac276e5c2d6a_lumbar_2.csv",
+      "source_sha256": "58558ba4a2cb2decc0888d1cd8b303c91db9c7259437624616758a64aa4aa799",
+      "file": "P01_S01_trial-01_2026-11-30T08-02-00-611Z_node2_ac276e5c2d6a_lumbar_2_interpolated_20hz.csv",
+      "measured_samples": 112,
+      "interpolated_samples": 1049,
+      "total_samples": 1161,
+      "source_discontinuities": 50,
+      "max_source_gap_ms": 5903,
+      "output_rate_hz": 19.99
+    },
+    {
+      "node_id": 3,
+      "mount_site": "wrist",
+      "source_csv": "../../dataset/P01_S01_trial-01_2026-11-30T08-02-00-611Z_node3_ac276e5c0f7a_wrist_3.csv",
+      "source_sha256": "67cf2341e08ad436b8a88fc31212f16752131dd5eced104388509d6c2bfb550d",
+      "file": "P01_S01_trial-01_2026-11-30T08-02-00-611Z_node3_ac276e5c0f7a_wrist_3_interpolated_20hz.csv",
+      "measured_samples": 112,
+      "interpolated_samples": 924,
+      "total_samples": 1036,
+      "source_discontinuities": 43,
+      "max_source_gap_ms": 5853,
+      "output_rate_hz": 19.99
+    }
+  ]
+}

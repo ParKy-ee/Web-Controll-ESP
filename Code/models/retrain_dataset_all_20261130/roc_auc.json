@@ -1,0 +1,705 @@
+{
+  "action_windows": 5293,
+  "labels": [
+    "case_extension",
+    "case_flexion",
+    "case_neutral",
+    "elbow_extension",
+    "elbow_flexion",
+    "elbow_neutral",
+    "hand_flexion",
+    "hand_neutral"
+  ],
+  "selected_estimator": "svm_rbf",
+  "input_csv_count": 106,
+  "unique_csv_count": 102,
+  "duplicates": {
+    "P01_S01_trial-01_2026-11-11T10-31-27-954Z_node3_ac276e5c0f7a_wrist_3 (1).csv": "P01_S01_trial-01_2026-11-11T10-31-27-954Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "P02_S04_trial-01_2026-11-30T05-56-34-279Z_node1_ac276e5c3112_upper_back_1 (1).csv": "P02_S04_trial-01_2026-11-30T05-56-34-279Z_node1_ac276e5c3112_upper_back_1.csv",
+    "P02_S04_trial-01_2026-11-30T05-56-34-279Z_node2_ac276e5c2d6a_lumbar_2 (1).csv": "P02_S04_trial-01_2026-11-30T05-56-34-279Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "P02_S04_trial-01_2026-11-30T05-56-34-279Z_node3_ac276e5c0f7a_wrist_3 (1).csv": "P02_S04_trial-01_2026-11-30T05-56-34-279Z_node3_ac276e5c0f7a_wrist_3.csv"
+  },
+  "input_files": [
+    "dataset/P01_S01_trial-01_2026-10-25T09-35-43-194Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/P01_S01_trial-01_2026-10-25T09-35-43-194Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-21-02-692Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-21-28-044Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-21-28-044Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-21-28-044Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-02-053Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-02-053Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-02-053Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-22-933Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-22-933Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-22-933Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-45-837Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-45-837Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T08-57-45-837Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T09-13-53-645Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T09-13-53-645Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-05T09-13-53-645Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-11T10-25-22-857Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-11T10-30-56-933Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-11T10-30-56-933Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-11T10-30-56-933Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-11T10-31-27-954Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-11T10-31-27-954Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-11T10-31-27-954Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-12T08-04-03-392Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-12T08-04-03-392Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-12T08-04-03-392Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-13T08-47-18-836Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-13T08-47-18-836Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-13T08-47-18-836Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S01_trial-01_2026-11-14T09-35-30-968Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S01_trial-01_2026-11-14T09-35-30-968Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S01_trial-01_2026-11-14T09-35-30-968Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S02_trial-01_2026-11-05T09-19-08-525Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S02_trial-01_2026-11-05T09-19-08-525Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S02_trial-01_2026-11-05T09-19-08-525Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S02_trial-01_2026-11-12T08-09-13-626Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S02_trial-01_2026-11-12T08-09-13-626Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S02_trial-01_2026-11-12T08-09-13-626Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S02_trial-01_2026-11-13T09-03-28-886Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S02_trial-01_2026-11-13T09-03-28-886Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S02_trial-01_2026-11-13T09-03-28-886Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S02_trial-01_2026-11-14T09-49-46-686Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S02_trial-01_2026-11-14T09-49-46-686Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S02_trial-01_2026-11-14T09-49-46-686Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S02_trial-02_2026-11-05T09-40-19-002Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S02_trial-02_2026-11-05T09-40-19-002Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S02_trial-02_2026-11-05T09-40-19-002Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S03_trial-01_2026-11-12T08-24-55-781Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S03_trial-01_2026-11-12T08-24-55-781Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S03_trial-01_2026-11-12T08-24-55-781Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S03_trial-01_2026-11-13T09-04-44-675Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S03_trial-01_2026-11-13T09-04-44-675Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S03_trial-01_2026-11-13T09-04-44-675Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S03_trial-01_2026-11-14T10-17-30-596Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S03_trial-01_2026-11-14T10-17-30-596Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S03_trial-01_2026-11-14T10-17-30-596Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P01_S04_trial-01_2026-10-25T09-52-24-498Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/P01_S04_trial-01_2026-10-25T09-52-24-498Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S04_trial-01_2026-11-13T09-25-22-185Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P01_S04_trial-01_2026-11-13T09-25-22-185Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P01_S04_trial-01_2026-11-13T09-25-22-185Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P02_S02_trial-02_2026-10-25T09-48-49-930Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/P02_S02_trial-02_2026-10-25T09-48-49-930Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P02_S02_trial-02_2026-11-05T09-45-04-302Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P02_S02_trial-02_2026-11-05T09-45-04-302Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P02_S02_trial-02_2026-11-05T09-45-04-302Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P02_S03_trial-02_2026-11-05T09-46-07-092Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P02_S03_trial-02_2026-11-05T09-46-07-092Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P02_S03_trial-02_2026-11-05T09-46-07-092Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P02_S04_trial-01_2026-11-30T05-56-34-279Z_node1_ac276e5c3112_upper_back_1.csv",
+    "dataset/P02_S04_trial-01_2026-11-30T05-56-34-279Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P02_S04_trial-01_2026-11-30T05-56-34-279Z_node3_ac276e5c0f7a_wrist_3.csv",
+    "dataset/P03_S03_trial-03_2026-10-25T09-50-40-820Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/P03_S03_trial-03_2026-10-25T09-50-40-820Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P05_S05_trial-05_2026-10-25T09-53-19-826Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/P05_S05_trial-05_2026-10-25T09-53-19-826Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P01_S01_trial-01_2026-11-01T09-54-59-783Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P01_S01_trial-01_2026-11-01T09-54-59-783Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P01_S02_trial-01_2026-11-01T09-56-10-352Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P01_S02_trial-01_2026-11-01T09-56-10-352Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P01_S03_trial-01_2026-11-01T09-56-54-632Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P01_S03_trial-01_2026-11-01T09-56-54-632Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P02_S01_trial-01_2026-11-01T10-15-09-899Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P02_S01_trial-01_2026-11-01T10-15-09-899Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P02_S02_trial-02_2026-11-01T10-15-50-680Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P02_S02_trial-02_2026-11-01T10-15-50-680Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P02_S03_trial-03_2026-11-01T10-16-52-121Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P02_S03_trial-03_2026-11-01T10-16-52-121Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P03_S01_trial-01_2026-11-01T10-41-09-317Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P03_S01_trial-01_2026-11-01T10-41-09-317Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P03_S02_trial-01_2026-11-01T10-42-44-973Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P03_S02_trial-01_2026-11-01T10-42-44-973Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/multinode/P03_S03_trial-01_2026-11-01T10-44-45-496Z_node1_ac276e5c3112_neck_1.csv",
+    "dataset/multinode/P03_S03_trial-01_2026-11-01T10-44-45-496Z_node2_ac276e5c2d6a_lumbar_2.csv",
+    "dataset/P02_S03_trial-02_2026-11-05T09-46-07-092Z_node2_ac276e5c2d6a_lumbar_2 - Copy.csv",
+    "dataset/P02_S03_trial-02_2026-11-05T09-46-07-092Z_node3_ac276e5c0f7a_wrist_3 - Copy.csv",
+    "dataset/P03_S03_trial-03_2026-10-25T09-50-40-820Z_node1_ac276e5c3112_neck_1 - Copy.csv",
+    "dataset/P03_S03_trial-03_2026-10-25T09-50-40-820Z_node2_ac276e5c2d6a_lumbar_2 - Copy.csv",
+    "dataset/P05_S05_trial-05_2026-10-25T09-53-19-826Z_node1_ac276e5c3112_neck_1 - Copy.csv",
+    "dataset/P05_S05_trial-05_2026-10-25T09-53-19-826Z_node2_ac276e5c2d6a_lumbar_2 - Copy.csv"
+  ],
+  "subject_count": 4,
+  "capture_count": 37,
+  "method": "Pooled out-of-fold one-vs-rest ROC-AUC. For each class, scores are included only from folds with that class in training. Macro AUC requires all classes to be scorable.",
+  "class_subject_counts": {
+    "case_extension": 2,
+    "case_flexion": 1,
+    "case_neutral": 2,
+    "elbow_extension": 2,
+    "elbow_flexion": 2,
+    "elbow_neutral": 3,
+    "hand_flexion": 1,
+    "hand_neutral": 2
+  },
+  "class_capture_counts": {
+    "case_extension": 2,
+    "case_flexion": 1,
+    "case_neutral": 13,
+    "elbow_extension": 2,
+    "elbow_flexion": 3,
+    "elbow_neutral": 11,
+    "hand_flexion": 1,
+    "hand_neutral": 4
+  },
+  "subject_cv": {
+    "random_forest": {
+      "macro_roc_auc_ovr": null,
+      "partial_macro_roc_auc_ovr": 0.5784605828640238,
+      "scorable_classes": 6,
+      "total_classes": 8,
+      "full_training_class_folds": 2,
+      "full_training_class_test_windows": 4218,
+      "per_class": {
+        "case_extension": {
+          "roc_auc_ovr": 0.4998906258421017,
+          "positive_windows_scored": 122,
+          "negative_windows_scored": 5171,
+          "total_positive_windows": 122
+        },
+        "case_flexion": {
+          "roc_auc_ovr": null,
+          "positive_windows_scored": 0,
+          "negative_windows_scored": 5045,
+          "total_positive_windows": 62
+        },
+        "case_neutral": {
+          "roc_auc_ovr": 0.7170979335130279,
+          "positive_windows_scored": 2968,
+          "negative_windows_scored": 2325,
+          "total_positive_windows": 2968
+        },
+        "elbow_extension": {
+          "roc_auc_ovr": 0.36141844653967037,
+          "positive_windows_scored": 96,
+          "negative_windows_scored": 5197,
+          "total_positive_windows": 96
+        },
+        "elbow_flexion": {
+          "roc_auc_ovr": 0.8218408414281677,
+          "positive_windows_scored": 180,
+          "negative_windows_scored": 5113,
+          "total_positive_windows": 180
+        },
+        "elbow_neutral": {
+          "roc_auc_ovr": 0.5034505266638651,
+          "positive_windows_scored": 932,
+          "negative_windows_scored": 4361,
+          "total_positive_windows": 932
+        },
+        "hand_flexion": {
+          "roc_auc_ovr": null,
+          "positive_windows_scored": 0,
+          "negative_windows_scored": 4466,
+          "total_positive_windows": 58
+        },
+        "hand_neutral": {
+          "roc_auc_ovr": 0.5670651231973097,
+          "positive_windows_scored": 875,
+          "negative_windows_scored": 4418,
+          "total_positive_windows": 875
+        }
+      },
+      "folds": [
+        {
+          "held_out_groups": [
+            "P03"
+          ],
+          "windows": 248,
+          "missing_training_labels": [
+            "case_flexion"
+          ],
+          "test_label_counts": {
+            "case_flexion": 62,
+            "elbow_neutral": 62,
+            "elbow_flexion": 62,
+            "elbow_extension": 62
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01"
+          ],
+          "windows": 4158,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "elbow_neutral": 814,
+            "case_neutral": 2809,
+            "hand_neutral": 383,
+            "elbow_extension": 34,
+            "elbow_flexion": 118
+          }
+        },
+        {
+          "held_out_groups": [
+            "P05"
+          ],
+          "windows": 60,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "case_extension": 60
+          }
+        },
+        {
+          "held_out_groups": [
+            "P02"
+          ],
+          "windows": 827,
+          "missing_training_labels": [
+            "hand_flexion"
+          ],
+          "test_label_counts": {
+            "hand_neutral": 492,
+            "case_neutral": 159,
+            "elbow_neutral": 56,
+            "hand_flexion": 58,
+            "case_extension": 62
+          }
+        }
+      ]
+    },
+    "svm_rbf": {
+      "macro_roc_auc_ovr": null,
+      "partial_macro_roc_auc_ovr": 0.502531928820728,
+      "scorable_classes": 6,
+      "total_classes": 8,
+      "full_training_class_folds": 2,
+      "full_training_class_test_windows": 4218,
+      "per_class": {
+        "case_extension": {
+          "roc_auc_ovr": 0.3749251024788306,
+          "positive_windows_scored": 122,
+          "negative_windows_scored": 5171,
+          "total_positive_windows": 122
+        },
+        "case_flexion": {
+          "roc_auc_ovr": null,
+          "positive_windows_scored": 0,
+          "negative_windows_scored": 5045,
+          "total_positive_windows": 62
+        },
+        "case_neutral": {
+          "roc_auc_ovr": 0.6551926644059938,
+          "positive_windows_scored": 2968,
+          "negative_windows_scored": 2325,
+          "total_positive_windows": 2968
+        },
+        "elbow_extension": {
+          "roc_auc_ovr": 0.3673112693220448,
+          "positive_windows_scored": 96,
+          "negative_windows_scored": 5197,
+          "total_positive_windows": 96
+        },
+        "elbow_flexion": {
+          "roc_auc_ovr": 0.5248462524719125,
+          "positive_windows_scored": 180,
+          "negative_windows_scored": 5113,
+          "total_positive_windows": 180
+        },
+        "elbow_neutral": {
+          "roc_auc_ovr": 0.44061647179004704,
+          "positive_windows_scored": 932,
+          "negative_windows_scored": 4361,
+          "total_positive_windows": 932
+        },
+        "hand_flexion": {
+          "roc_auc_ovr": null,
+          "positive_windows_scored": 0,
+          "negative_windows_scored": 4466,
+          "total_positive_windows": 58
+        },
+        "hand_neutral": {
+          "roc_auc_ovr": 0.652299812455539,
+          "positive_windows_scored": 875,
+          "negative_windows_scored": 4418,
+          "total_positive_windows": 875
+        }
+      },
+      "folds": [
+        {
+          "held_out_groups": [
+            "P03"
+          ],
+          "windows": 248,
+          "missing_training_labels": [
+            "case_flexion"
+          ],
+          "test_label_counts": {
+            "case_flexion": 62,
+            "elbow_neutral": 62,
+            "elbow_flexion": 62,
+            "elbow_extension": 62
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01"
+          ],
+          "windows": 4158,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "elbow_neutral": 814,
+            "case_neutral": 2809,
+            "hand_neutral": 383,
+            "elbow_extension": 34,
+            "elbow_flexion": 118
+          }
+        },
+        {
+          "held_out_groups": [
+            "P05"
+          ],
+          "windows": 60,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "case_extension": 60
+          }
+        },
+        {
+          "held_out_groups": [
+            "P02"
+          ],
+          "windows": 827,
+          "missing_training_labels": [
+            "hand_flexion"
+          ],
+          "test_label_counts": {
+            "hand_neutral": 492,
+            "case_neutral": 159,
+            "elbow_neutral": 56,
+            "hand_flexion": 58,
+            "case_extension": 62
+          }
+        }
+      ]
+    }
+  },
+  "capture_cv": {
+    "random_forest": {
+      "macro_roc_auc_ovr": null,
+      "partial_macro_roc_auc_ovr": 0.7113197272020226,
+      "scorable_classes": 6,
+      "total_classes": 8,
+      "full_training_class_folds": 4,
+      "full_training_class_test_windows": 4387,
+      "per_class": {
+        "case_extension": {
+          "roc_auc_ovr": 0.5910373425566923,
+          "positive_windows_scored": 122,
+          "negative_windows_scored": 5171,
+          "total_positive_windows": 122
+        },
+        "case_flexion": {
+          "roc_auc_ovr": null,
+          "positive_windows_scored": 0,
+          "negative_windows_scored": 4387,
+          "total_positive_windows": 62
+        },
+        "case_neutral": {
+          "roc_auc_ovr": 0.923534040518216,
+          "positive_windows_scored": 2968,
+          "negative_windows_scored": 2325,
+          "total_positive_windows": 2968
+        },
+        "elbow_extension": {
+          "roc_auc_ovr": 0.5219417452376371,
+          "positive_windows_scored": 96,
+          "negative_windows_scored": 5197,
+          "total_positive_windows": 96
+        },
+        "elbow_flexion": {
+          "roc_auc_ovr": 0.8906078188495556,
+          "positive_windows_scored": 180,
+          "negative_windows_scored": 5113,
+          "total_positive_windows": 180
+        },
+        "elbow_neutral": {
+          "roc_auc_ovr": 0.6061609289517997,
+          "positive_windows_scored": 932,
+          "negative_windows_scored": 4361,
+          "total_positive_windows": 932
+        },
+        "hand_flexion": {
+          "roc_auc_ovr": null,
+          "positive_windows_scored": 0,
+          "negative_windows_scored": 4387,
+          "total_positive_windows": 58
+        },
+        "hand_neutral": {
+          "roc_auc_ovr": 0.7346364870982345,
+          "positive_windows_scored": 875,
+          "negative_windows_scored": 4418,
+          "total_positive_windows": 875
+        }
+      },
+      "folds": [
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-11-05T08-21-02-692Z",
+            "P01_S01_trial-01_2026-11-05T08-21-28-044Z",
+            "P01_S01_trial-01_2026-11-11T10-25-22-857Z",
+            "P01_S01_trial-01_2026-11-12T08-04-03-392Z",
+            "P01_S01_trial-01_2026-11-13T08-47-18-836Z",
+            "P01_S03_trial-01_2026-11-12T08-24-55-781Z"
+          ],
+          "windows": 1012,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "elbow_neutral": 124,
+            "case_neutral": 888
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-11-05T08-57-02-053Z",
+            "P01_S01_trial-01_2026-11-05T08-57-45-837Z",
+            "P01_S01_trial-01_2026-11-05T09-13-53-645Z",
+            "P01_S02_trial-01_2026-11-05T09-19-08-525Z",
+            "P01_S02_trial-01_2026-11-12T08-09-13-626Z",
+            "P01_S02_trial-01_2026-11-13T09-03-28-886Z",
+            "P01_S02_trial-01_2026-11-14T09-49-46-686Z",
+            "P01_S04_trial-01_2026-10-25T09-52-24-498Z",
+            "P02_S01_trial-01_2026-11-01T10-15-09-899Z",
+            "P02_S03_trial-03_2026-11-01T10-16-52-121Z"
+          ],
+          "windows": 1342,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "elbow_neutral": 631,
+            "case_neutral": 615,
+            "elbow_extension": 34,
+            "case_extension": 62
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-11-01T09-54-59-783Z",
+            "P01_S01_trial-01_2026-11-11T10-31-27-954Z",
+            "P01_S03_trial-01_2026-11-01T09-56-54-632Z",
+            "P01_S03_trial-01_2026-11-14T10-17-30-596Z",
+            "P02_S02_trial-02_2026-11-05T09-45-04-302Z",
+            "P02_S03_trial-02_2026-11-05T09-46-07-092Z",
+            "P03_S03_trial-01_2026-11-01T10-44-45-496Z"
+          ],
+          "windows": 1038,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "case_neutral": 393,
+            "hand_neutral": 461,
+            "elbow_neutral": 62,
+            "elbow_flexion": 60,
+            "elbow_extension": 62
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-11-14T09-35-30-968Z",
+            "P01_S02_trial-01_2026-11-01T09-56-10-352Z",
+            "P01_S02_trial-02_2026-11-05T09-40-19-002Z",
+            "P02_S02_trial-02_2026-10-25T09-48-49-930Z",
+            "P02_S04_trial-01_2026-11-30T05-56-34-279Z",
+            "P03_S01_trial-01_2026-11-01T10-41-09-317Z"
+          ],
+          "windows": 995,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "case_neutral": 461,
+            "hand_neutral": 414,
+            "elbow_flexion": 58,
+            "elbow_neutral": 62
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-10-25T09-35-43-194Z",
+            "P01_S01_trial-01_2026-11-05T08-57-22-933Z",
+            "P01_S03_trial-01_2026-11-13T09-04-44-675Z",
+            "P01_S04_trial-01_2026-11-13T09-25-22-185Z",
+            "P02_S02_trial-02_2026-11-01T10-15-50-680Z",
+            "P03_S02_trial-01_2026-11-01T10-42-44-973Z",
+            "P03_S03_trial-03_2026-10-25T09-50-40-820Z",
+            "P05_S05_trial-05_2026-10-25T09-53-19-826Z"
+          ],
+          "windows": 906,
+          "missing_training_labels": [
+            "case_flexion",
+            "hand_flexion"
+          ],
+          "test_label_counts": {
+            "elbow_neutral": 53,
+            "case_neutral": 611,
+            "case_flexion": 62,
+            "case_extension": 60,
+            "hand_flexion": 58,
+            "elbow_flexion": 62
+          }
+        }
+      ]
+    },
+    "svm_rbf": {
+      "macro_roc_auc_ovr": null,
+      "partial_macro_roc_auc_ovr": 0.7742312001590516,
+      "scorable_classes": 6,
+      "total_classes": 8,
+      "full_training_class_folds": 4,
+      "full_training_class_test_windows": 4387,
+      "per_class": {
+        "case_extension": {
+          "roc_auc_ovr": 0.7404059841930565,
+          "positive_windows_scored": 122,
+          "negative_windows_scored": 5171,
+          "total_positive_windows": 122
+        },
+        "case_flexion": {
+          "roc_auc_ovr": null,
+          "positive_windows_scored": 0,
+          "negative_windows_scored": 4387,
+          "total_positive_windows": 62
+        },
+        "case_neutral": {
+          "roc_auc_ovr": 0.8970095354027185,
+          "positive_windows_scored": 2968,
+          "negative_windows_scored": 2325,
+          "total_positive_windows": 2968
+        },
+        "elbow_extension": {
+          "roc_auc_ovr": 0.6442959880700403,
+          "positive_windows_scored": 96,
+          "negative_windows_scored": 5197,
+          "total_positive_windows": 96
+        },
+        "elbow_flexion": {
+          "roc_auc_ovr": 0.8918377990742552,
+          "positive_windows_scored": 180,
+          "negative_windows_scored": 5113,
+          "total_positive_windows": 180
+        },
+        "elbow_neutral": {
+          "roc_auc_ovr": 0.7048930581539652,
+          "positive_windows_scored": 932,
+          "negative_windows_scored": 4361,
+          "total_positive_windows": 932
+        },
+        "hand_flexion": {
+          "roc_auc_ovr": null,
+          "positive_windows_scored": 0,
+          "negative_windows_scored": 4387,
+          "total_positive_windows": 58
+        },
+        "hand_neutral": {
+          "roc_auc_ovr": 0.7669448360602729,
+          "positive_windows_scored": 875,
+          "negative_windows_scored": 4418,
+          "total_positive_windows": 875
+        }
+      },
+      "folds": [
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-11-05T08-21-02-692Z",
+            "P01_S01_trial-01_2026-11-05T08-21-28-044Z",
+            "P01_S01_trial-01_2026-11-11T10-25-22-857Z",
+            "P01_S01_trial-01_2026-11-12T08-04-03-392Z",
+            "P01_S01_trial-01_2026-11-13T08-47-18-836Z",
+            "P01_S03_trial-01_2026-11-12T08-24-55-781Z"
+          ],
+          "windows": 1012,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "elbow_neutral": 124,
+            "case_neutral": 888
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-11-05T08-57-02-053Z",
+            "P01_S01_trial-01_2026-11-05T08-57-45-837Z",
+            "P01_S01_trial-01_2026-11-05T09-13-53-645Z",
+            "P01_S02_trial-01_2026-11-05T09-19-08-525Z",
+            "P01_S02_trial-01_2026-11-12T08-09-13-626Z",
+            "P01_S02_trial-01_2026-11-13T09-03-28-886Z",
+            "P01_S02_trial-01_2026-11-14T09-49-46-686Z",
+            "P01_S04_trial-01_2026-10-25T09-52-24-498Z",
+            "P02_S01_trial-01_2026-11-01T10-15-09-899Z",
+            "P02_S03_trial-03_2026-11-01T10-16-52-121Z"
+          ],
+          "windows": 1342,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "elbow_neutral": 631,
+            "case_neutral": 615,
+            "elbow_extension": 34,
+            "case_extension": 62
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-11-01T09-54-59-783Z",
+            "P01_S01_trial-01_2026-11-11T10-31-27-954Z",
+            "P01_S03_trial-01_2026-11-01T09-56-54-632Z",
+            "P01_S03_trial-01_2026-11-14T10-17-30-596Z",
+            "P02_S02_trial-02_2026-11-05T09-45-04-302Z",
+            "P02_S03_trial-02_2026-11-05T09-46-07-092Z",
+            "P03_S03_trial-01_2026-11-01T10-44-45-496Z"
+          ],
+          "windows": 1038,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "case_neutral": 393,
+            "hand_neutral": 461,
+            "elbow_neutral": 62,
+            "elbow_flexion": 60,
+            "elbow_extension": 62
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-11-14T09-35-30-968Z",
+            "P01_S02_trial-01_2026-11-01T09-56-10-352Z",
+            "P01_S02_trial-02_2026-11-05T09-40-19-002Z",
+            "P02_S02_trial-02_2026-10-25T09-48-49-930Z",
+            "P02_S04_trial-01_2026-11-30T05-56-34-279Z",
+            "P03_S01_trial-01_2026-11-01T10-41-09-317Z"
+          ],
+          "windows": 995,
+          "missing_training_labels": [],
+          "test_label_counts": {
+            "case_neutral": 461,
+            "hand_neutral": 414,
+            "elbow_flexion": 58,
+            "elbow_neutral": 62
+          }
+        },
+        {
+          "held_out_groups": [
+            "P01_S01_trial-01_2026-10-25T09-35-43-194Z",
+            "P01_S01_trial-01_2026-11-05T08-57-22-933Z",
+            "P01_S03_trial-01_2026-11-13T09-04-44-675Z",
+            "P01_S04_trial-01_2026-11-13T09-25-22-185Z",
+            "P02_S02_trial-02_2026-11-01T10-15-50-680Z",
+            "P03_S02_trial-01_2026-11-01T10-42-44-973Z",
+            "P03_S03_trial-03_2026-10-25T09-50-40-820Z",
+            "P05_S05_trial-05_2026-10-25T09-53-19-826Z"
+          ],
+          "windows": 906,
+          "missing_training_labels": [
+            "case_flexion",
+            "hand_flexion"
+          ],
+          "test_label_counts": {
+            "elbow_neutral": 53,
+            "case_neutral": 611,
+            "case_flexion": 62,
+            "case_extension": 60,
+            "hand_flexion": 58,
+            "elbow_flexion": 62
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,912 @@
+{
+  "schema": "planko-pattern-augmented-v1",
+  "capture_id": "P01_S01_trial-01_2026-11-30T08-02-00-611Z",
+  "source_manifest": "../../dataset/P01_S01_trial-01_2026-11-30T08-02-00-611Z_manifest.json",
+  "donor_manifest": "../../dataset/P01_S02_trial-02_2026-11-05T09-40-19-002Z_manifest.json",
+  "target_sampling_hz": 20,
+  "method": "For each missing sequence span, find a contiguous same-length window from the same subject, action and sensor in a different session. Match six-axis endpoint change normalized by the donor 5th-to-95th percentile range. Add the donor's deviation from its endpoint line to the target's endpoint line per channel. Match measured endpoint values, including shortest-arc orientation interpolation. Donor starts are unique per stream.",
+  "provenance": "sample_origin marks measured versus interpolated. On interpolated rows, host times estimate positions between the adjacent measured receive times, mqtt_seq=-1 means no actual packet, and source_missing_samples_before=0 means no original row. calibration_id=unavailable denotes absent calibration ID.",
+  "limitations": "Synthetic motion describes plausible variation given the donor and endpoints. Device clocks are independent and gaps may span nearly six seconds. Phase labels remain unreviewed.",
+  "streams": [
+    {
+      "node_id": 1,
+      "mount_site": "upper_back",
+      "source_csv": "../../dataset/P01_S01_trial-01_2026-11-30T08-02-00-611Z_node1_ac276e5c3112_upper_back_1.csv",
+      "donor_csv": "../../dataset/P01_S02_trial-02_2026-11-05T09-40-19-002Z_node1_ac276e5c3112_upper_back_1.csv",
+      "source_sha256": "dd0ef4ea5a144d28612c82399e2e500cbdb27c81443133e71ec176e78393775c",
+      "donor_sha256": "0740c706aa35021a0417854a9ed875f8a20f3b72a1bf6104153d211b57197a4f",
+      "file": "P01_S01_trial-01_2026-11-30T08-02-00-611Z_node1_ac276e5c3112_upper_back_1_pattern_20hz.csv",
+      "row_count": 1162,
+      "measured_samples": 112,
+      "interpolated_samples": 1050,
+      "donor_windows": [
+        {
+          "left_seq": 3761,
+          "right_seq": 3801,
+          "donor_start_seq": 47882,
+          "donor_end_seq": 47922
+        },
+        {
+          "left_seq": 3802,
+          "right_seq": 3815,
+          "donor_start_seq": 48051,
+          "donor_end_seq": 48064
+        },
+        {
+          "left_seq": 3816,
+          "right_seq": 3821,
+          "donor_start_seq": 48061,
+          "donor_end_seq": 48066
+        },
+        {
+          "left_seq": 3822,
+          "right_seq": 3831,
+          "donor_start_seq": 47050,
+          "donor_end_seq": 47059
+        },
+        {
+          "left_seq": 3832,
+          "right_seq": 3834,
+          "donor_start_seq": 47046,
+          "donor_end_seq": 47048
+        },
+        {
+          "left_seq": 3837,
+          "right_seq": 3850,
+          "donor_start_seq": 47048,
+          "donor_end_seq": 47061
+        },
+        {
+          "left_seq": 3851,
+          "right_seq": 3860,
+          "donor_start_seq": 47058,
+          "donor_end_seq": 47067
+        },
+        {
+          "left_seq": 3861,
+          "right_seq": 3873,
+          "donor_start_seq": 47047,
+          "donor_end_seq": 47059
+        },
+        {
+          "left_seq": 3874,
+          "right_seq": 3896,
+          "donor_start_seq": 47395,
+          "donor_end_seq": 47417
+        },
+        {
+          "left_seq": 3897,
+          "right_seq": 3932,
+          "donor_start_seq": 48119,
+          "donor_end_seq": 48154
+        },
+        {
+          "left_seq": 3933,
+          "right_seq": 3960,
+          "donor_start_seq": 47021,
+          "donor_end_seq": 47048
+        },
+        {
+          "left_seq": 3961,
+          "right_seq": 3979,
+          "donor_start_seq": 47040,
+          "donor_end_seq": 47058
+        },
+        {
+          "left_seq": 3980,
+          "right_seq": 3997,
+          "donor_start_seq": 47372,
+          "donor_end_seq": 47389
+        },
+        {
+          "left_seq": 3998,
+          "right_seq": 4004,
+          "donor_start_seq": 47056,
+          "donor_end_seq": 47062
+        },
+        {
+          "left_seq": 4005,
+          "right_seq": 4008,
+          "donor_start_seq": 47586,
+          "donor_end_seq": 47589
+        },
+        {
+          "left_seq": 4011,
+          "right_seq": 4034,
+          "donor_start_seq": 48127,
+          "donor_end_seq": 48150
+        },
+        {
+          "left_seq": 4035,
+          "right_seq": 4041,
+          "donor_start_seq": 48066,
+          "donor_end_seq": 48072
+        },
+        {
+          "left_seq": 4042,
+          "right_seq": 4110,
+          "donor_start_seq": 47743,
+          "donor_end_seq": 47811
+        },
+        {
+          "left_seq": 4111,
+          "right_seq": 4113,
+          "donor_start_seq": 47126,
+          "donor_end_seq": 47128
+        },
+        {
+          "left_seq": 4114,
+          "right_seq": 4120,
+          "donor_start_seq": 48201,
+          "donor_end_seq": 48207
+        },
+        {
+          "left_seq": 4121,
+          "right_seq": 4125,
+          "donor_start_seq": 47313,
+          "donor_end_seq": 47317
+        },
+        {
+          "left_seq": 4126,
+          "right_seq": 4137,
+          "donor_start_seq": 48180,
+          "donor_end_seq": 48191
+        },
+        {
+          "left_seq": 4138,
+          "right_seq": 4142,
+          "donor_start_seq": 47836,
+          "donor_end_seq": 47840
+        },
+        {
+          "left_seq": 4145,
+          "right_seq": 4156,
+          "donor_start_seq": 47629,
+          "donor_end_seq": 47640
+        },
+        {
+          "left_seq": 4159,
+          "right_seq": 4183,
+          "donor_start_seq": 48063,
+          "donor_end_seq": 48087
+        },
+        {
+          "left_seq": 4184,
+          "right_seq": 4194,
+          "donor_start_seq": 47474,
+          "donor_end_seq": 47484
+        },
+        {
+          "left_seq": 4195,
+          "right_seq": 4207,
+          "donor_start_seq": 46842,
+          "donor_end_seq": 46854
+        },
+        {
+          "left_seq": 4208,
+          "right_seq": 4225,
+          "donor_start_seq": 47591,
+          "donor_end_seq": 47608
+        },
+        {
+          "left_seq": 4226,
+          "right_seq": 4251,
+          "donor_start_seq": 47428,
+          "donor_end_seq": 47453
+        },
+        {
+          "left_seq": 4252,
+          "right_seq": 4281,
+          "donor_start_seq": 48231,
+          "donor_end_seq": 48260
+        },
+        {
+          "left_seq": 4282,
+          "right_seq": 4293,
+          "donor_start_seq": 47854,
+          "donor_end_seq": 47865
+        },
+        {
+          "left_seq": 4294,
+          "right_seq": 4300,
+          "donor_start_seq": 46856,
+          "donor_end_seq": 46862
+        },
+        {
+          "left_seq": 4301,
+          "right_seq": 4326,
+          "donor_start_seq": 47631,
+          "donor_end_seq": 47656
+        },
+        {
+          "left_seq": 4327,
+          "right_seq": 4444,
+          "donor_start_seq": 47524,
+          "donor_end_seq": 47641
+        },
+        {
+          "left_seq": 4445,
+          "right_seq": 4456,
+          "donor_start_seq": 47142,
+          "donor_end_seq": 47153
+        },
+        {
+          "left_seq": 4457,
+          "right_seq": 4552,
+          "donor_start_seq": 47141,
+          "donor_end_seq": 47236
+        },
+        {
+          "left_seq": 4553,
+          "right_seq": 4581,
+          "donor_start_seq": 47421,
+          "donor_end_seq": 47449
+        },
+        {
+          "left_seq": 4582,
+          "right_seq": 4595,
+          "donor_start_seq": 46967,
+          "donor_end_seq": 46980
+        },
+        {
+          "left_seq": 4596,
+          "right_seq": 4633,
+          "donor_start_seq": 47331,
+          "donor_end_seq": 47368
+        },
+        {
+          "left_seq": 4634,
+          "right_seq": 4642,
+          "donor_start_seq": 46850,
+          "donor_end_seq": 46858
+        },
+        {
+          "left_seq": 4643,
+          "right_seq": 4676,
+          "donor_start_seq": 47555,
+          "donor_end_seq": 47588
+        },
+        {
+          "left_seq": 4677,
+          "right_seq": 4709,
+          "donor_start_seq": 47214,
+          "donor_end_seq": 47246
+        },
+        {
+          "left_seq": 4710,
+          "right_seq": 4723,
+          "donor_start_seq": 47240,
+          "donor_end_seq": 47253
+        },
+        {
+          "left_seq": 4724,
+          "right_seq": 4833,
+          "donor_start_seq": 47674,
+          "donor_end_seq": 47783
+        },
+        {
+          "left_seq": 4834,
+          "right_seq": 4852,
+          "donor_start_seq": 47830,
+          "donor_end_seq": 47848
+        },
+        {
+          "left_seq": 4853,
+          "right_seq": 4855,
+          "donor_start_seq": 47928,
+          "donor_end_seq": 47930
+        },
+        {
+          "left_seq": 4858,
+          "right_seq": 4871,
+          "donor_start_seq": 48076,
+          "donor_end_seq": 48089
+        },
+        {
+          "left_seq": 4872,
+          "right_seq": 4894,
+          "donor_start_seq": 47086,
+          "donor_end_seq": 47108
+        },
+        {
+          "left_seq": 4895,
+          "right_seq": 4900,
+          "donor_start_seq": 47943,
+          "donor_end_seq": 47948
+        },
+        {
+          "left_seq": 4901,
+          "right_seq": 4920,
+          "donor_start_seq": 47132,
+          "donor_end_seq": 47151
+        }
+      ]
+    },
+    {
+      "node_id": 2,
+      "mount_site": "lumbar",
+      "source_csv": "../../dataset/P01_S01_trial-01_2026-11-30T08-02-00-611Z_node2_ac276e5c2d6a_lumbar_2.csv",
+      "donor_csv": "../../dataset/P01_S02_trial-02_2026-11-05T09-40-19-002Z_node2_ac276e5c2d6a_lumbar_2.csv",
+      "source_sha256": "58558ba4a2cb2decc0888d1cd8b303c91db9c7259437624616758a64aa4aa799",
+      "donor_sha256": "04d85c1b2d98dc90a23d4803767ced53a20e0580aaa9d60b5ade7797cea7ff83",
+      "file": "P01_S01_trial-01_2026-11-30T08-02-00-611Z_node2_ac276e5c2d6a_lumbar_2_pattern_20hz.csv",
+      "row_count": 1161,
+      "measured_samples": 112,
+      "interpolated_samples": 1049,
+      "donor_windows": [
+        {
+          "left_seq": 978,
+          "right_seq": 1016,
+          "donor_start_seq": 1093,
+          "donor_end_seq": 1131
+        },
+        {
+          "left_seq": 1017,
+          "right_seq": 1030,
+          "donor_start_seq": 128,
+          "donor_end_seq": 141
+        },
+        {
+          "left_seq": 1031,
+          "right_seq": 1037,
+          "donor_start_seq": 586,
+          "donor_end_seq": 592
+        },
+        {
+          "left_seq": 1038,
+          "right_seq": 1047,
+          "donor_start_seq": 211,
+          "donor_end_seq": 220
+        },
+        {
+          "left_seq": 1048,
+          "right_seq": 1050,
+          "donor_start_seq": 208,
+          "donor_end_seq": 210
+        },
+        {
+          "left_seq": 1053,
+          "right_seq": 1063,
+          "donor_start_seq": 125,
+          "donor_end_seq": 135
+        },
+        {
+          "left_seq": 1064,
+          "right_seq": 1075,
+          "donor_start_seq": 1256,
+          "donor_end_seq": 1267
+        },
+        {
+          "left_seq": 1076,
+          "right_seq": 1090,
+          "donor_start_seq": 1333,
+          "donor_end_seq": 1347
+        },
+        {
+          "left_seq": 1091,
+          "right_seq": 1111,
+          "donor_start_seq": 891,
+          "donor_end_seq": 911
+        },
+        {
+          "left_seq": 1112,
+          "right_seq": 1147,
+          "donor_start_seq": 1259,
+          "donor_end_seq": 1294
+        },
+        {
+          "left_seq": 1148,
+          "right_seq": 1176,
+          "donor_start_seq": 212,
+          "donor_end_seq": 240
+        },
+        {
+          "left_seq": 1177,
+          "right_seq": 1193,
+          "donor_start_seq": 147,
+          "donor_end_seq": 163
+        },
+        {
+          "left_seq": 1194,
+          "right_seq": 1213,
+          "donor_start_seq": 163,
+          "donor_end_seq": 182
+        },
+        {
+          "left_seq": 1214,
+          "right_seq": 1220,
+          "donor_start_seq": 775,
+          "donor_end_seq": 781
+        },
+        {
+          "left_seq": 1221,
+          "right_seq": 1223,
+          "donor_start_seq": 974,
+          "donor_end_seq": 976
+        },
+        {
+          "left_seq": 1226,
+          "right_seq": 1249,
+          "donor_start_seq": 1086,
+          "donor_end_seq": 1109
+        },
+        {
+          "left_seq": 1250,
+          "right_seq": 1256,
+          "donor_start_seq": 1301,
+          "donor_end_seq": 1307
+        },
+        {
+          "left_seq": 1257,
+          "right_seq": 1324,
+          "donor_start_seq": 1032,
+          "donor_end_seq": 1099
+        },
+        {
+          "left_seq": 1325,
+          "right_seq": 1330,
+          "donor_start_seq": 752,
+          "donor_end_seq": 757
+        },
+        {
+          "left_seq": 1331,
+          "right_seq": 1335,
+          "donor_start_seq": 82,
+          "donor_end_seq": 86
+        },
+        {
+          "left_seq": 1336,
+          "right_seq": 1342,
+          "donor_start_seq": 192,
+          "donor_end_seq": 198
+        },
+        {
+          "left_seq": 1343,
+          "right_seq": 1353,
+          "donor_start_seq": 651,
+          "donor_end_seq": 661
+        },
+        {
+          "left_seq": 1354,
+          "right_seq": 1358,
+          "donor_start_seq": 142,
+          "donor_end_seq": 146
+        },
+        {
+          "left_seq": 1361,
+          "right_seq": 1371,
+          "donor_start_seq": 739,
+          "donor_end_seq": 749
+        },
+        {
+          "left_seq": 1374,
+          "right_seq": 1400,
+          "donor_start_seq": 874,
+          "donor_end_seq": 900
+        },
+        {
+          "left_seq": 1401,
+          "right_seq": 1408,
+          "donor_start_seq": 279,
+          "donor_end_seq": 286
+        },
+        {
+          "left_seq": 1409,
+          "right_seq": 1422,
+          "donor_start_seq": 96,
+          "donor_end_seq": 109
+        },
+        {
+          "left_seq": 1423,
+          "right_seq": 1440,
+          "donor_start_seq": 228,
+          "donor_end_seq": 245
+        },
+        {
+          "left_seq": 1441,
+          "right_seq": 1468,
+          "donor_start_seq": 310,
+          "donor_end_seq": 337
+        },
+        {
+          "left_seq": 1469,
+          "right_seq": 1496,
+          "donor_start_seq": 209,
+          "donor_end_seq": 236
+        },
+        {
+          "left_seq": 1497,
+          "right_seq": 1509,
+          "donor_start_seq": 104,
+          "donor_end_seq": 116
+        },
+        {
+          "left_seq": 1510,
+          "right_seq": 1516,
+          "donor_start_seq": 677,
+          "donor_end_seq": 683
+        },
+        {
+          "left_seq": 1517,
+          "right_seq": 1540,
+          "donor_start_seq": 852,
+          "donor_end_seq": 875
+        },
+        {
+          "left_seq": 1541,
+          "right_seq": 1659,
+          "donor_start_seq": 823,
+          "donor_end_seq": 941
+        },
+        {
+          "left_seq": 1660,
+          "right_seq": 1671,
+          "donor_start_seq": 1312,
+          "donor_end_seq": 1323
+        },
+        {
+          "left_seq": 1672,
+          "right_seq": 1766,
+          "donor_start_seq": 810,
+          "donor_end_seq": 904
+        },
+        {
+          "left_seq": 1767,
+          "right_seq": 1792,
+          "donor_start_seq": 829,
+          "donor_end_seq": 854
+        },
+        {
+          "left_seq": 1793,
+          "right_seq": 1811,
+          "donor_start_seq": 917,
+          "donor_end_seq": 935
+        },
+        {
+          "left_seq": 1812,
+          "right_seq": 1847,
+          "donor_start_seq": 766,
+          "donor_end_seq": 801
+        },
+        {
+          "left_seq": 1848,
+          "right_seq": 1859,
+          "donor_start_seq": 561,
+          "donor_end_seq": 572
+        },
+        {
+          "left_seq": 1860,
+          "right_seq": 1892,
+          "donor_start_seq": 1029,
+          "donor_end_seq": 1061
+        },
+        {
+          "left_seq": 1893,
+          "right_seq": 1925,
+          "donor_start_seq": 1247,
+          "donor_end_seq": 1279
+        },
+        {
+          "left_seq": 1926,
+          "right_seq": 1940,
+          "donor_start_seq": 773,
+          "donor_end_seq": 787
+        },
+        {
+          "left_seq": 1941,
+          "right_seq": 2049,
+          "donor_start_seq": 618,
+          "donor_end_seq": 726
+        },
+        {
+          "left_seq": 2050,
+          "right_seq": 2068,
+          "donor_start_seq": 256,
+          "donor_end_seq": 274
+        },
+        {
+          "left_seq": 2069,
+          "right_seq": 2071,
+          "donor_start_seq": 1339,
+          "donor_end_seq": 1341
+        },
+        {
+          "left_seq": 2074,
+          "right_seq": 2085,
+          "donor_start_seq": 1113,
+          "donor_end_seq": 1124
+        },
+        {
+          "left_seq": 2086,
+          "right_seq": 2109,
+          "donor_start_seq": 1280,
+          "donor_end_seq": 1303
+        },
+        {
+          "left_seq": 2110,
+          "right_seq": 2115,
+          "donor_start_seq": 231,
+          "donor_end_seq": 236
+        },
+        {
+          "left_seq": 2116,
+          "right_seq": 2136,
+          "donor_start_seq": 466,
+          "donor_end_seq": 486
+        }
+      ]
+    },
+    {
+      "node_id": 3,
+      "mount_site": "wrist",
+      "source_csv": "../../dataset/P01_S01_trial-01_2026-11-30T08-02-00-611Z_node3_ac276e5c0f7a_wrist_3.csv",
+      "donor_csv": "../../dataset/P01_S02_trial-02_2026-11-05T09-40-19-002Z_node3_ac276e5c0f7a_wrist_3.csv",
+      "source_sha256": "67cf2341e08ad436b8a88fc31212f16752131dd5eced104388509d6c2bfb550d",
+      "donor_sha256": "913c704734e60217364e0417e5d2b039a2c5ab2d6ba12f71e67ce43a78be5c2c",
+      "file": "P01_S01_trial-01_2026-11-30T08-02-00-611Z_node3_ac276e5c0f7a_wrist_3_pattern_20hz.csv",
+      "row_count": 1036,
+      "measured_samples": 112,
+      "interpolated_samples": 924,
+      "donor_windows": [
+        {
+          "left_seq": 1490,
+          "right_seq": 1529,
+          "donor_start_seq": 2127,
+          "donor_end_seq": 2166
+        },
+        {
+          "left_seq": 1530,
+          "right_seq": 1542,
+          "donor_start_seq": 2274,
+          "donor_end_seq": 2286
+        },
+        {
+          "left_seq": 1543,
+          "right_seq": 1549,
+          "donor_start_seq": 1820,
+          "donor_end_seq": 1826
+        },
+        {
+          "left_seq": 1550,
+          "right_seq": 1559,
+          "donor_start_seq": 1356,
+          "donor_end_seq": 1365
+        },
+        {
+          "left_seq": 1564,
+          "right_seq": 1577,
+          "donor_start_seq": 2302,
+          "donor_end_seq": 2315
+        },
+        {
+          "left_seq": 1578,
+          "right_seq": 1588,
+          "donor_start_seq": 2039,
+          "donor_end_seq": 2049
+        },
+        {
+          "left_seq": 1589,
+          "right_seq": 1600,
+          "donor_start_seq": 2148,
+          "donor_end_seq": 2159
+        },
+        {
+          "left_seq": 1601,
+          "right_seq": 1624,
+          "donor_start_seq": 1240,
+          "donor_end_seq": 1263
+        },
+        {
+          "left_seq": 1625,
+          "right_seq": 1659,
+          "donor_start_seq": 1631,
+          "donor_end_seq": 1665
+        },
+        {
+          "left_seq": 1660,
+          "right_seq": 1688,
+          "donor_start_seq": 1836,
+          "donor_end_seq": 1864
+        },
+        {
+          "left_seq": 1689,
+          "right_seq": 1706,
+          "donor_start_seq": 1812,
+          "donor_end_seq": 1829
+        },
+        {
+          "left_seq": 1707,
+          "right_seq": 1725,
+          "donor_start_seq": 1301,
+          "donor_end_seq": 1319
+        },
+        {
+          "left_seq": 1726,
+          "right_seq": 1731,
+          "donor_start_seq": 2016,
+          "donor_end_seq": 2021
+        },
+        {
+          "left_seq": 1732,
+          "right_seq": 1735,
+          "donor_start_seq": 1586,
+          "donor_end_seq": 1589
+        },
+        {
+          "left_seq": 1738,
+          "right_seq": 1761,
+          "donor_start_seq": 2277,
+          "donor_end_seq": 2300
+        },
+        {
+          "left_seq": 1762,
+          "right_seq": 1768,
+          "donor_start_seq": 2018,
+          "donor_end_seq": 2024
+        },
+        {
+          "left_seq": 1769,
+          "right_seq": 1836,
+          "donor_start_seq": 1327,
+          "donor_end_seq": 1394
+        },
+        {
+          "left_seq": 1837,
+          "right_seq": 1840,
+          "donor_start_seq": 2125,
+          "donor_end_seq": 2128
+        },
+        {
+          "left_seq": 1841,
+          "right_seq": 1848,
+          "donor_start_seq": 1575,
+          "donor_end_seq": 1582
+        },
+        {
+          "left_seq": 1849,
+          "right_seq": 1854,
+          "donor_start_seq": 1662,
+          "donor_end_seq": 1667
+        },
+        {
+          "left_seq": 1855,
+          "right_seq": 1866,
+          "donor_start_seq": 1635,
+          "donor_end_seq": 1646
+        },
+        {
+          "left_seq": 1867,
+          "right_seq": 1870,
+          "donor_start_seq": 1577,
+          "donor_end_seq": 1580
+        },
+        {
+          "left_seq": 1873,
+          "right_seq": 1884,
+          "donor_start_seq": 2272,
+          "donor_end_seq": 2283
+        },
+        {
+          "left_seq": 1887,
+          "right_seq": 1912,
+          "donor_start_seq": 2197,
+          "donor_end_seq": 2222
+        },
+        {
+          "left_seq": 1913,
+          "right_seq": 1920,
+          "donor_start_seq": 1236,
+          "donor_end_seq": 1243
+        },
+        {
+          "left_seq": 1921,
+          "right_seq": 1933,
+          "donor_start_seq": 999,
+          "donor_end_seq": 1011
+        },
+        {
+          "left_seq": 1934,
+          "right_seq": 1952,
+          "donor_start_seq": 1086,
+          "donor_end_seq": 1104
+        },
+        {
+          "left_seq": 1953,
+          "right_seq": 1978,
+          "donor_start_seq": 1551,
+          "donor_end_seq": 1576
+        },
+        {
+          "left_seq": 1979,
+          "right_seq": 2009,
+          "donor_start_seq": 1581,
+          "donor_end_seq": 1611
+        },
+        {
+          "left_seq": 2010,
+          "right_seq": 2021,
+          "donor_start_seq": 1647,
+          "donor_end_seq": 1658
+        },
+        {
+          "left_seq": 2022,
+          "right_seq": 2028,
+          "donor_start_seq": 1262,
+          "donor_end_seq": 1268
+        },
+        {
+          "left_seq": 2029,
+          "right_seq": 2053,
+          "donor_start_seq": 1427,
+          "donor_end_seq": 1451
+        },
+        {
+          "left_seq": 2054,
+          "right_seq": 2171,
+          "donor_start_seq": 1852,
+          "donor_end_seq": 1969
+        },
+        {
+          "left_seq": 2172,
+          "right_seq": 2184,
+          "donor_start_seq": 2308,
+          "donor_end_seq": 2320
+        },
+        {
+          "left_seq": 2185,
+          "right_seq": 2279,
+          "donor_start_seq": 1279,
+          "donor_end_seq": 1373
+        },
+        {
+          "left_seq": 2280,
+          "right_seq": 2308,
+          "donor_start_seq": 2151,
+          "donor_end_seq": 2179
+        },
+        {
+          "left_seq": 2309,
+          "right_seq": 2324,
+          "donor_start_seq": 2320,
+          "donor_end_seq": 2335
+        },
+        {
+          "left_seq": 2325,
+          "right_seq": 2359,
+          "donor_start_seq": 1957,
+          "donor_end_seq": 1991
+        },
+        {
+          "left_seq": 2360,
+          "right_seq": 2371,
+          "donor_start_seq": 1482,
+          "donor_end_seq": 1493
+        },
+        {
+          "left_seq": 2372,
+          "right_seq": 2403,
+          "donor_start_seq": 2140,
+          "donor_end_seq": 2171
+        },
+        {
+          "left_seq": 2404,
+          "right_seq": 2436,
+          "donor_start_seq": 2006,
+          "donor_end_seq": 2038
+        },
+        {
+          "left_seq": 2437,
+          "right_seq": 2451,
+          "donor_start_seq": 1375,
+          "donor_end_seq": 1389
+        },
+        {
+          "left_seq": 2452,
+          "right_seq": 2509,
+          "donor_start_seq": 2183,
+          "donor_end_seq": 2240
+        }
+      ]
+    }
+  ]
+}

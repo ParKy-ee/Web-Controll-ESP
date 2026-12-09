@@ -7,6 +7,7 @@
   <title>PlanKO · IMU 3D Monitor & Dataset AI Suite</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
   <script src="imu_protocol.js"></script>
+  <script src="wifi_setup.js" defer></script>
   <style>
     :root {
       color-scheme: dark;
@@ -312,7 +313,7 @@
     <section class="toolbar" aria-label="เครื่องมือและการตั้งค่า">
       <div class="field">
         <span>Broker:</span>
-        <input type="text" id="brokerHost" value="10.81.195.65" readonly style="width:165px; opacity:.8;">
+        <input type="text" id="brokerHost" value="172.20.10.12" readonly style="width:165px; opacity:.8;">
       </div>
       <div class="field">
         <span>Topic:</span>
@@ -333,6 +334,8 @@
       <button id="zeroBtn" class="btn" type="button" title="เซ็ตมุมปัจจุบันเป็น 0°">⌖ เซ็ตศูนย์ (Tare)</button>
       <button id="pauseBtn" class="btn" type="button">⏸ พักสตรีม</button>
       <button id="reconnectBtn" class="btn primary" type="button">🔄 ต่อ MQTT ใหม่</button>
+      <button id="gatewayWifiOpen" class="btn" type="button" aria-controls="gatewayWifiPanel" aria-expanded="false">ตั้งค่า Wi-Fi</button>
+      <span id="gatewayWifiLinkStatus" class="status-badge" role="status">BLE Gateway ยังไม่ได้เชื่อมต่อ</span>
     </section>
 
     <section class="toolbar" style="margin-top:12px;">
@@ -340,6 +343,29 @@
       <span id="mqttRxStats" role="status">RX: 0 | 0.0 Hz | Gaps: 0 | Duplicates: 0</span>
       <span id="sampleContractStatus" role="status">Waiting for BLE samples with six axes</span>
     </section>
+    <details id="gatewayWifiPanel" class="guided-box">
+      <summary>ตั้งค่า Wi-Fi ของ Gateway</summary>
+      <div id="gatewayWifiConnect">
+        <p>เชื่อมต่อ Gateway ผ่าน BLE ได้ตลอดเวลา แม้กำลังรับข้อมูล IMU อยู่ (ถ้าไม่เจอ ให้กดปุ่ม BOOT บน Gateway ค้าง 2 วินาทีแล้วปล่อย หรือส่ง <code>WIFISETUP</code> ทาง Serial)</p>
+        <button id="gatewayWifiChoose" class="btn" type="button" disabled>เลือก Gateway ผ่าน BLE</button>
+        <p>เลือก PlanKO Setup และใช้ PIN จาก Serial Monitor เมื่อระบบขอจับคู่ (พิมพ์ <code>WIFIPIN</code> เพื่อดู PIN อีกครั้ง)</p>
+      </div>
+      <p>
+        <button id="gatewayWifiDisconnect" class="btn" type="button" hidden>ยกเลิกการเชื่อมต่อ BLE</button>
+        <button id="gatewayWifiUsb" class="btn" type="button" disabled>เชื่อมต่อผ่าน USB (COM)</button>
+        <button id="gatewayWifiUsbSetup" class="btn" type="button" hidden>เข้าโหมดตั้งค่าผ่าน USB</button>
+        <button id="gatewayWifiUsbRetry" class="btn" type="button" hidden>ตรวจสอบพอร์ต USB อีกครั้ง</button>
+      </p>
+      <p id="gatewayWifiCurrent" hidden></p>
+      <form id="gatewayWifiForm" class="toolbar" autocomplete="off">
+        <label class="field">ชื่อ Wi-Fi (SSID) <input id="gatewayWifiSsid" required maxlength="32"></label>
+        <label class="field">รหัสผ่าน Wi-Fi <input id="gatewayWifiPassword" type="password" maxlength="64" autocomplete="new-password" placeholder="เว้นว่าง = ใช้รหัสเดิมของ SSID เดิม"></label>
+        <label class="field">IP เครื่องที่รัน Mosquitto <input id="gatewayWifiBrokerIp" placeholder="เว้นว่างเพื่อใช้ IP เดิม" maxlength="15" inputmode="decimal"></label>
+        <button id="gatewayWifiSubmit" class="btn primary" type="submit" disabled>ส่งค่าตั้งค่าไปยัง Gateway</button>
+      </form>
+      <p id="gatewayWifiStatus" role="status" aria-live="polite"></p>
+      <a id="gatewayWifiBrokerLink" hidden>เปิดหน้า Monitor ด้วย MQTT Broker ใหม่</a>
+    </details>
     <!-- 3D Visualization & Telemetry Cards -->
     <div class="stage-grid">
       <!-- 3D Canvas Box -->
@@ -547,11 +573,13 @@
         <!-- Actions -->
         <div class="rec-actions">
           <button id="recStartBtn" class="btn primary" type="button">🔴 เริ่มบันทึก 2 Node พร้อมกัน</button>
-          <button id="recStopBtn" class="btn danger" type="button" disabled>⏹ หยุดและดาวน์โหลด CSV (Stop & Save)</button>
+          <button id="recMarkBtn" class="btn" type="button" disabled>Mark / เริ่ม Trial ถัดไป</button>
+          <button id="recStopBtn" class="btn danger" type="button" disabled>⏹ หยุดและสร้างไฟล์ (Stop & Save)</button>
           <button id="recClearBtn" class="btn" type="button">ล้างรายการ</button>
           <button id="recDownloadAllBtn" class="btn" type="button" disabled>ดาวน์โหลดทุกไฟล์</button>
           <span id="sampleCounterText" style="margin-left:auto; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums;">0 ตัวอย่าง (0.0s)</span>
         </div>
+        <p id="recTrialFeedback" role="status" style="font-size:12px;color:var(--muted);">โหมด Manual: กด Mark เมื่อค้างครบตามเวลา เช่น 10 วิ ระบบจะสร้างไฟล์และเริ่ม Trial ถัดไปด้วยท่าเดิมทันที หากจะพักหรือเปลี่ยนท่า ให้กด Stop &amp; Save</p>
 
         <!-- Download List -->
         <div id="recDownloadList" class="download-list"></div>
@@ -942,7 +970,10 @@
 
     // Start / Stop Recording
     const recStartBtn = $("recStartBtn");
+    const recMarkBtn = $("recMarkBtn");
     const recStopBtn = $("recStopBtn");
+    const recTrialId = $("recTrialId");
+    const recTrialFeedback = $("recTrialFeedback");
     const recStatusPill = $("recStatusPill");
     const sampleCounterText = $("sampleCounterText");
     const guidedTimerCheck = $("guidedTimerCheck");
@@ -1218,7 +1249,23 @@
         if ($(id)) $(id).disabled = active;
       }
       recStartBtn.disabled = active;
+      recMarkBtn.disabled = !active || guidedTimerCheck.checked;
       recStopBtn.disabled = !active;
+    }
+
+    function nextTrialId(trialId) {
+      const match = trialId.match(/^(.*?)([0-9]+)$/);
+      if (!match) return `${trialId}-02`;
+      const [, prefix, digits] = match;
+      return prefix + String(BigInt(digits) + 1n).padStart(digits.length, "0");
+    }
+
+    function showActiveTrial() {
+      const nodeLabel = [...recordingNodeIds].map(id => `#${id}`).join(" + ");
+      const {trial_id, action_label} = datasetRecorder.metadata;
+      recStatusPill.className = "rec-badge recording";
+      recStatusPill.textContent = `● ${trial_id} · ${action_label} · Node ${nodeLabel} · ${datasetRecorder.gatewayId}`;
+      sampleCounterText.textContent = "0 samples · 0.0s";
     }
 
     recStartBtn.addEventListener("click", () => {
@@ -1269,11 +1316,10 @@
       datasetRecorder.start(gatewayId, metadata, recordStartTime);
       isRecording = true;
       recordingControls(true);
-      recStatusPill.className = "rec-badge recording";
-      recStatusPill.textContent = `● ${sharedActionLabel.value} · Node #${upperId} + #${lowerId} · ${gatewayId}`;
-      const selectedNodeLabel = selectedNodeIds.length === 1
-        ? `Node #${selectedNodeIds[0]}` : `Nodes #${selectedNodeIds.join(" + #")}`;
-      recStatusPill.textContent = `● ${sharedActionLabel.value} · ${selectedNodeLabel} · ${gatewayId}`;
+      showActiveTrial();
+      recTrialFeedback.textContent = guidedTimerCheck.checked
+        ? `Guided Timer กำลังบันทึก ${metadata.trial_id}`
+        : `กำลังบันทึก ${metadata.trial_id} · กด Mark เพื่อเริ่ม Trial ถัดไป`;
       playBeep(660, 0.2);
 
       if (guidedTimerCheck.checked) {
@@ -1283,6 +1329,26 @@
 
     recStopBtn.addEventListener("click", () => {
       stopRecordingAndExport();
+    });
+
+    recMarkBtn.addEventListener("click", () => {
+      if (!isRecording || guidedTimerCheck.checked) return;
+      if (![...datasetRecorder.streams.values()].some(stream => stream.rows.length)) {
+        recTrialFeedback.textContent = "รอให้ Trial ปัจจุบันได้รับข้อมูล IMU ก่อนกด Mark";
+        return;
+      }
+      const now = Date.now();
+      const previousId = datasetRecorder.metadata.trial_id;
+      const trialId = nextTrialId(previousId);
+      datasetRecorder.stop(now);
+      exportTrial();
+      datasetRecorder.continueTrial(trialId, now);
+      recTrialId.value = trialId;
+      recordStartTime = now;
+      showActiveTrial();
+      refreshCaptureStats();
+      recTrialFeedback.textContent = `สร้างไฟล์ ${previousId} แล้ว · กำลังบันทึก ${trialId}`;
+      playBeep();
     });
 
     function startGuidedSequence() {
@@ -1327,7 +1393,7 @@
       link.className = "csv-link";
       link.href = url;
       link.download = filename;
-      link.textContent = `?? ${filename}`;
+      link.textContent = filename;
       $("recDownloadList").prepend(link);
       captureDownloads.push({url, filename});
     }
@@ -1341,6 +1407,23 @@
       recordingControls(false);
       recStatusPill.className = "rec-badge";
       guidedProgressBar.style.width = "100%";
+      const {trial_id} = datasetRecorder.metadata;
+      const {total, files} = exportTrial();
+      if (!total) {
+        recStatusPill.textContent = "ไม่มีข้อมูล IMU";
+        recTrialFeedback.textContent = `${trial_id} ยังไม่มีข้อมูล ลองตรวจการเชื่อมต่อ Gateway และ Node`;
+        sampleCounterText.textContent = "0 samples";
+        return;
+      }
+      recStatusPill.textContent = `บันทึก ${trial_id} แล้ว`;
+      sampleCounterText.textContent = `${total.toLocaleString()} samples · ${files} CSV`;
+      if (!guidedTimerCheck.checked) recTrialId.value = nextTrialId(trial_id);
+      recTrialFeedback.textContent = `สร้างไฟล์ ${trial_id} แล้ว · พร้อมเริ่ม ${recTrialId.value}`;
+      guidedText.textContent = "ดาวน์โหลด CSV และ manifest ได้จากรายการไฟล์ด้านล่าง";
+      refreshCaptureStats();
+    }
+
+    function exportTrial() {
       const safe = value => String(value).replace(/[^a-zA-Z0-9_.-]/g, "_");
       const stamp = new Date(recordStartTime).toISOString().replace(/[:.]/g, "-");
       const base = `${safe(datasetRecorder.metadata.subject_id)}_${safe(datasetRecorder.metadata.session_id)}_${safe(datasetRecorder.metadata.trial_id)}_${stamp}`;
@@ -1354,17 +1437,11 @@
         manifest.streams[index].file = name;
         addCaptureDownload(name, PlanKOImu.csv(stream.rows), "text/csv;charset=utf-8");
       });
-      if (!total) {
-        recStatusPill.textContent = "????? sample ??????????????";
-        guidedText.textContent = "??????? Gateway, Node ????????? IMU 6 ???";
-        return;
+      if (total) {
+        addCaptureDownload(`${base}_manifest.json`, JSON.stringify(manifest, null, 2), "application/json");
+        $("recDownloadAllBtn").disabled = false;
       }
-      addCaptureDownload(`${base}_manifest.json`, JSON.stringify(manifest, null, 2), "application/json");
-      $("recDownloadAllBtn").disabled = false;
-      recStatusPill.textContent = `?????????????? ${files} CSV`;
-      sampleCounterText.textContent = `${total.toLocaleString()} samples ? ${files} CSV`;
-      guidedText.textContent = "????????? CSV ??? Node ??? manifest ???????????????????????; Phase ??? timer ??????? review ??????? train phase";
-      refreshCaptureStats();
+      return {total, files};
     }
 
     $("recDownloadAllBtn").addEventListener("click", () => {
@@ -1433,6 +1510,9 @@
         state.connected = node.connected === true;
         state.lastNodeAt = now;
         state.mountSite = String(node.mount_site || node.body_part || "");
+        // The Gateway sends battery fields about once per second; keep the
+        // last reading in messages without them.
+        if (!("battery_received" in node)) continue;
         const percent = Number(node.battery_percent);
         const millivolts = node.battery_mv == null ? NaN : Number(node.battery_mv);
         state.batteryReceived = (node.battery_received === true || node.battery_valid === true) &&
@@ -1913,7 +1993,7 @@
     const mqttUrlParams = new URLSearchParams(location.search);
     const requestedMqttPort = Number(mqttUrlParams.get("mqttPort") || 9001);
     const MQTT_CONFIG = Object.freeze({
-      host: mqttUrlParams.get("broker") || "10.81.195.65",
+      host: mqttUrlParams.get("broker") || "172.20.10.12",
       port: Number.isInteger(requestedMqttPort) && requestedMqttPort > 0 && requestedMqttPort <= 65535
         ? requestedMqttPort : 9001,
       path: mqttUrlParams.get("mqttPath") || "/mqtt",
@@ -2060,7 +2140,7 @@
       }
       if (msg.destinationName !== MQTT_CONFIG.topic) return;
       try {
-        const data = JSON.parse(msg.payloadString);
+        const data = PlanKOImu.expandMessage(JSON.parse(msg.payloadString));
         if (!data || data.type !== "imu_stream" || !Array.isArray(data.nodes)) return;
         const gateway = data.gateway || {};
         if (!gateway.clientId) return;
@@ -2234,7 +2314,7 @@
     // --- Process planko/imu JSON Payload ---
     function handleImuMessage(jsonStr) {
       try {
-        const data = JSON.parse(jsonStr);
+        const data = PlanKOImu.expandMessage(JSON.parse(jsonStr));
         if (data.type !== "imu_stream") return;
 
         const now = Date.now();
@@ -2255,7 +2335,7 @@
           updateCaptureNodes(data);
           if (isRecording) {
             const selectedData = {...data, nodes: data.nodes.filter(node => recordingNodeIds.has(Number(node.nodeId)))};
-            datasetRecorder.ingest(selectedData, () => sharedActionLabel.value, {
+            datasetRecorder.ingest(selectedData, () => datasetRecorder.metadata.action_label, {
               phase: currentPhase,
               source: guidedTimerCheck.checked ? "guided_timer_cue" : "manual_live",
               reviewed: !guidedTimerCheck.checked && $("recPhaseReviewed").checked

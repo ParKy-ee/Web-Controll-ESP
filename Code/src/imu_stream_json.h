@@ -44,7 +44,38 @@ inline double imuGyroRads(int16_t raw) {
   return imuRound(raw / IMU_GYRO_LSB_PER_DPS * IMU_DEG_TO_RAD, 100000.0);
 }
 
-// One planko-imu-v2 samples[] row. Keys and meaning are unchanged.
+// planko-imu-v3: each node carries rows[] instead of samples[] objects. A
+// row is one array in IMU_ROW_KEYS order, ~75 bytes instead of ~250: the
+// per-sample constants (boot_id, valid, isMock, relative_orientation_valid)
+// come from the node, and keys are sent once per message. Subscribers expand
+// rows back into the v2 samples[] objects (WEB/imu_protocol.js expandMessage,
+// tools/imu_stream.py expand_message), so recorded CSVs are unchanged.
+constexpr const char *IMU_ROW_KEYS[] = {"seq", "ts", "pitch", "roll",
+                                        "yaw", "ax", "ay",    "az",
+                                        "gx",  "gy", "gz",    "cal"};
+
+inline void appendImuRowKeys(JsonArray keys) {
+  for (const char *key : IMU_ROW_KEYS)
+    keys.add(key);
+}
+
+inline void appendImuRow(JsonArray rows, const DatasetSample &sample) {
+  JsonArray row = rows.add<JsonArray>();
+  row.add(sample.sequence);
+  row.add(sample.timestamp);
+  row.add(sample.telemetryValid ? sample.pitch / 100.0 : 0.0);
+  row.add(sample.telemetryValid ? sample.roll / 100.0 : 0.0);
+  row.add(sample.telemetryValid ? sample.yaw / 100.0 : 0.0);
+  row.add(imuAccelMs2(sample, 0));
+  row.add(imuAccelMs2(sample, 1));
+  row.add(imuAccelMs2(sample, 2));
+  row.add(imuGyroRads(sample.rawGx));
+  row.add(imuGyroRads(sample.rawGy));
+  row.add(imuGyroRads(sample.rawGz));
+  row.add(sample.status == 1 ? 1 : 0);
+}
+
+// One planko-imu-v2 samples[] row (kept for the payload comparison test).
 inline void appendImuSampleRow(JsonArray batch, const DatasetSample &sample,
                                uint32_t bootId) {
   JsonObject row = batch.add<JsonObject>();
