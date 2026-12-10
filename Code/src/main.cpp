@@ -1253,7 +1253,6 @@ void resumeBleScanIfNeeded(bool forceRestart) {
   const int connectedCount = connectedExpectedBleNodeCount();
   const bool missingExpectedNode =
       connectedCount < static_cast<int>(EXPECTED_NODE_COUNT);
-  static unsigned long lastScanCycle = 0;
   static int lastExpectedConnectedCount = -1;
 
   NimBLEScan *pScan = NimBLEDevice::getScan();
@@ -1262,20 +1261,15 @@ void resumeBleScanIfNeeded(bool forceRestart) {
 
   if (missingExpectedNode) {
     uint16_t desiredWindow = (connectedCount == 0) ? 120 : 32;
-    unsigned long now = millis();
-
     // Restart scan if:
     // 1. Scanner is not currently running
     // 2. forceRestart requested (e.g. immediately on disconnect)
-    // 3. Expected connected count changed (adjust 75%/20% scan duty cycle)
-    // 4. Scanner has been running for >= 3000ms (re-arms ESP32 controller
-    // GAP state to prevent stalls)
+    // 3. Expected connected count changed (adjust 75%/20% scan duty cycle).
+    // Keep a healthy scan running instead of interrupting discovery every 3 s.
     bool shouldRestart = forceRestart || !pScan->isScanning() ||
-                         (connectedCount != lastExpectedConnectedCount) ||
-                         (now - lastScanCycle >= 3000);
+                         (connectedCount != lastExpectedConnectedCount);
 
     if (shouldRestart) {
-      lastScanCycle = now;
       lastExpectedConnectedCount = connectedCount;
 
       if (pScan->isScanning()) {
@@ -1286,7 +1280,9 @@ void resumeBleScanIfNeeded(bool forceRestart) {
       pScan->setWindow(desiredWindow); // 75ms (no nodes) or 20ms (coexistence)
       pScan->setActiveScan(false); // Passive scan: immediate ADV_IND reception
                                    // without RF collision
-      pScan->start(0, nullptr, false);
+      if (!pScan->start(0, nullptr, false))
+        Serial.printf("[GATEWAY-BLE] Scan start failed (connected %d/%u); will retry\n",
+                      connectedCount, static_cast<unsigned>(EXPECTED_NODE_COUNT));
     }
   } else {
     // All expected Nodes are connected. Stop scanning so the Gateway radio can
@@ -1412,6 +1408,7 @@ void connectToNode(int idx) {
   if (pScan && pScan->isScanning())
     pScan->stop();
 
+  GatewayWifiSetup::maintainAdvertising(false);
   const bool connected = connectBlePeer(idx, peerAddr);
   const uint32_t retryAfter = connected ? 0 : millis() + 3000;
   portENTER_CRITICAL(&bleConnectMux);
@@ -1421,6 +1418,7 @@ void connectToNode(int idx) {
   // Keep weaker/unavailable Nodes from monopolizing retries; the next loop can
   // connect a different pending Node during this Node's cooldown.
   resumeBleScanIfNeeded(true);
+  GatewayWifiSetup::maintainAdvertising(true);
 }
 
 uint32_t mqttConnectFailures = 0;
@@ -1960,7 +1958,7 @@ void handleSerialSimulator() {
     Serial.println("Type 'L1' - 'L8' or 'R1' - 'R8' to trigger pad event");
     Serial.println("Type 'RFP' or 'PRESSURE' to read RFP-602 sensor");
     Serial.println("Type 'STATUS' to see connected BLE nodes & stats");
-    Serial.println("Type 'WIFIPIN' to show the BLE Wi-Fi setup name and PIN");
+    Serial.println("Type 'WIFIPIN' to show BLE Wi-Fi setup info (no PIN required)");
     Serial.println("Type 'WIFISETUP' to restart into BLE Wi-Fi setup");
     return;
   }
@@ -2377,6 +2375,7 @@ void bleManagerTask(void *) {
     if (now - lastScanWatchdog >= 1000) {
       lastScanWatchdog = now;
       resumeBleScanIfNeeded();
+      GatewayWifiSetup::maintainAdvertising(true);
     }
 
     // Poll link RSSI ("dB") so weak links are visible before they drop.

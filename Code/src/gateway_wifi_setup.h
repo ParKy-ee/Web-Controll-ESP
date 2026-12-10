@@ -5,7 +5,6 @@
 #include <WiFi.h>
 #include <atomic>
 #include <cstring>
-#include <esp_random.h>
 #include <freertos/queue.h>
 
 #if __has_include("../.pio/planko_wifi_static.h")
@@ -56,11 +55,6 @@ inline Settings &active() {
 // millis() of the last browser connect or write; used to drop idle links.
 inline std::atomic<uint32_t> &lastActivity() {
   static std::atomic<uint32_t> value{0};
-  return value;
-}
-
-inline uint32_t &passkey() {
-  static uint32_t value = 0;
   return value;
 }
 
@@ -186,30 +180,17 @@ inline bool save(const Settings &settings) {
   return saved;
 }
 
-class PairingCallbacks : public NimBLEServerCallbacks {
+class SetupConnectionCallbacks : public NimBLEServerCallbacks {
 public:
-  void onConnect(NimBLEServer *, ble_gap_conn_desc *connection) override {
+  void onConnect(NimBLEServer *server, ble_gap_conn_desc *connection) override {
     lastActivity().store(millis());
-    Serial.printf("[WIFI-SETUP] Browser connected over BLE | pairing PIN: %06u\n",
-                  static_cast<unsigned>(passkey()));
-    NimBLEDevice::startSecurity(connection->conn_handle);
+    Serial.println("[WIFI-SETUP] Browser connected over BLE (no PIN required)");
+    // Leave radio time for the Node links and Wi-Fi, including GATT discovery.
+    server->updateConnParams(connection->conn_handle, 80, 120, 0, 400);
   }
 
   void onDisconnect(NimBLEServer *) override {
-    Serial.println("[WIFI-SETUP] Browser disconnected; BLE setup advertising again");
-  }
-
-  void onAuthenticationComplete(ble_gap_conn_desc *connection) override {
-    if (connection->sec_state.authenticated) {
-      Serial.println("[WIFI-SETUP] BLE pairing authenticated");
-      // Windows opens the link at 15-30 ms; every event takes the shared
-      // 2.4 GHz radio from Wi-Fi and the Node links. A few small writes do not
-      // need that, so ask for 100-150 ms once pairing/discovery is done.
-      NimBLEDevice::getServer()->updateConnParams(connection->conn_handle, 80, 120, 0, 400);
-      return;
-    }
-    Serial.println("[WIFI-SETUP] BLE pairing failed; disconnecting to resume advertising");
-    NimBLEDevice::getServer()->disconnect(connection->conn_handle);
+    Serial.println("[WIFI-SETUP] Browser disconnected");
   }
 };
 
@@ -362,6 +343,7 @@ struct Service {
   NimBLECharacteristic *info = nullptr;
   QueueHandle_t requests = nullptr;
   CredentialWriter *writer = nullptr;
+  bool normalMode = false;
   char name[24] = {};
 };
 
@@ -390,23 +372,22 @@ inline bool startService(bool normalMode) {
   if (svc.server)
     return true;
   deviceName(svc.name);
-  passkey() = 100000 + esp_random() % 900000;
-  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
-  NimBLEDevice::setSecurityAuth(true, true, true);
-  NimBLEDevice::setSecurityPasskey(passkey());
+  svc.normalMode = normalMode;
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
+  NimBLEDevice::setSecurityAuth(false, false, false);
 
   svc.requests = xQueueCreate(1, sizeof(SetupRequest));
   if (!svc.requests)
     return false;
   svc.server = NimBLEDevice::createServer();
-  static PairingCallbacks pairing;
+  static SetupConnectionCallbacks pairing;
   svc.server->setCallbacks(&pairing, false);
-  svc.server->advertiseOnDisconnect(true);
+  svc.server->advertiseOnDisconnect(!normalMode);
   auto *gatt = svc.server->createService(ServiceUuid);
   svc.status = gatt->createCharacteristic(StatusUuid, NIMBLE_PROPERTY::READ, 20);
   setStatus(svc.status, "ready");
   auto *write = gatt->createCharacteristic(
-      WriteUuid, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN, 20);
+      WriteUuid, NIMBLE_PROPERTY::WRITE, 20);
   static CredentialWriter callbacks(svc.requests, svc.status);
   svc.writer = &callbacks;
   write->setCallbacks(&callbacks);
@@ -415,7 +396,7 @@ inline bool startService(bool normalMode) {
   // handles, so inserting before them sends writes to the wrong attribute.
   svc.info = gatt->createCharacteristic(
       InfoUuid,
-      NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN,
+      NIMBLE_PROPERTY::READ,
       sizeof(Credentials::ssid) + sizeof(Settings::brokerIp));
   publishInfo();
   gatt->start();
@@ -436,8 +417,7 @@ inline bool startService(bool normalMode) {
   }
   if (!svc.advertising->start())
     Serial.println("[WIFI-SETUP] BLE advertising failed; will retry");
-  Serial.printf("[WIFI-SETUP] BLE device: %s | pairing PIN: %06u\n", svc.name,
-                static_cast<unsigned>(passkey()));
+  Serial.printf("[WIFI-SETUP] BLE device: %s | no PIN required\n", svc.name);
   return true;
 }
 
@@ -571,8 +551,7 @@ inline void connectOrProvision(char (&brokerIp)[16]) {
     lastAnnouncement = millis();
     if (!svc.advertising->isAdvertising() && svc.server->getConnectedCount() == 0)
       Serial.printf("[WIFI-SETUP] BLE advertising retry: %s\n", svc.advertising->start() ? "ok" : "failed");
-    Serial.printf("[WIFI-SETUP] BLE device: %s | pairing PIN: %06u\n", svc.name,
-                  static_cast<unsigned>(passkey()));
+    Serial.printf("[WIFI-SETUP] BLE device: %s | no PIN required\n", svc.name);
   }
 #endif
 }
@@ -620,11 +599,24 @@ inline void handleSerialLine(const char *line) {
 #endif
 }
 
+// Called by the BLE manager so advertising does not overlap Node connection attempts.
+inline void maintainAdvertising(bool allow) {
+  auto &svc = service();
+  if (!svc.normalMode || !svc.advertising)
+    return;
+  if (!allow || svc.server->getConnectedCount() > 0) {
+    if (svc.advertising->isAdvertising())
+      svc.advertising->stop();
+    return;
+  }
+  if (!svc.advertising->isAdvertising() && !svc.advertising->start())
+    Serial.println("[WIFI-SETUP] Advertising unavailable; BLE manager will retry");
+}
+
 inline void printPin() {
   if (service().server)
-    Serial.printf("[WIFI-SETUP] BLE device: %s | pairing PIN: %06u | SSID \"%s\" | MQTT %s\n",
-                  service().name, static_cast<unsigned>(passkey()), active().wifi.ssid,
-                  active().brokerIp);
+    Serial.printf("[WIFI-SETUP] BLE device: %s | no PIN required | SSID \"%s\" | MQTT %s\n",
+                  service().name, active().wifi.ssid, active().brokerIp);
 }
 
 } // namespace GatewayWifiSetup

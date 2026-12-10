@@ -302,8 +302,8 @@
     if (broker && !edited.has(brokerInput)) brokerInput.value = broker;
   }
 
-  // After new settings are saved the Gateway restarts; reconnect to it so
-  // the user can check the new values or send another change.
+  // Verify the saved settings after restart, then release the setup link
+  // so normal streaming does not keep an extra BLE connection open.
   async function reconnectAfterRestart(gateway) {
     reconnecting = true;
     updateConnection();
@@ -317,7 +317,9 @@
             gateway.gatt.disconnect();
             return;
           }
-          status.textContent = 'เชื่อมต่อ Gateway อีกครั้งแล้ว · ค่าใหม่ถูกใช้งานอยู่ ส่งค่าใหม่ได้ทุกเมื่อ';
+          gateway.gatt.disconnect();
+          writer = result = null;
+          status.textContent = 'ตรวจค่าหลังเริ่มใหม่แล้ว · ปิด BLE ตั้งค่าเพื่อให้ Gateway รับข้อมูล Node · กดเลือก Gateway เมื่อต้องการแก้ค่าอีกครั้ง';
           return;
         } catch {
           await sleep(3000);
@@ -349,8 +351,8 @@
       const devices = await bluetooth.getDevices();
       const gateways = devices.filter(gateway => gateway.gatt && gateway.name?.startsWith('PlanKO Setup'));
       const active = gateways.filter(gateway => gateway.gatt.connected);
-      const candidates = active.length ? active : gateways;
-      if (candidates.length === 1) await connectGateway(candidates[0]);
+      // Opening the monitor alone should not create a setup connection.
+      if (active.length === 1) await connectGateway(active[0]);
     } catch {
       status.textContent = 'กดเลือก Gateway ผ่าน BLE เพื่อเชื่อมต่อ';
     } finally {
@@ -374,7 +376,7 @@
         optionalServices: [serviceId]
       });
       rememberManualDisconnect(false);
-      status.textContent = 'กำลังจับคู่ BLE · ใช้ PIN จาก Serial Monitor เมื่อ Windows ขอรหัส (พิมพ์ WIFIPIN เพื่อดู PIN)';
+      status.textContent = 'กำลังเชื่อมต่อ BLE กับ Gateway…';
       await connectGateway(gateway);
       ssidInput.focus();
     } catch (error) {
@@ -430,7 +432,7 @@
         if (usbReply === 'disconnected') throw new Error('พอร์ต USB ถูกตัดการเชื่อมต่อ');
         if (usbReply === 'timeout') throw new Error('Gateway ไม่ตอบผลการตั้งค่าผ่าน USB');
       } else {
-        status.textContent = 'กรอก PIN จาก Serial Monitor หากระบบขอจับคู่';
+        status.textContent = 'กำลังเตรียมส่งค่าผ่าน BLE…';
         await writeCharacteristic.writeValueWithResponse(Uint8Array.of(0));
         stage = 'ส่งค่าผ่าน BLE';
         status.textContent = 'กำลังส่งค่า Wi-Fi ไปยัง Gateway…';
@@ -478,11 +480,11 @@
       if (usbConnection) {
         status.textContent = error.message;
       } else if (!isConnected()) {
-        status.textContent = `BLE หลุดระหว่าง${stage} · เชื่อมต่อ Gateway แล้วลองใหม่ หาก Windows ขอ PIN ให้ใช้ PIN ล่าสุดจาก Serial Monitor`;
+        status.textContent = `BLE หลุดระหว่าง${stage} · เชื่อมต่อ Gateway แล้วลองใหม่ หากยังขอ PIN ให้ลบการจับคู่ PlanKO Setup เดิมใน Windows แล้วเชื่อมต่อใหม่`;
       } else if (/not permitted/i.test(error.message)) {
         status.textContent = 'Windows ยังจำโครงสร้าง BLE ของ Gateway รุ่นเก่า · ไปที่ Settings > Bluetooth & devices ลบ PlanKO Setup ออก แล้วกดเลือก Gateway และจับคู่ใหม่';
       } else if (/authenticat|authoriz|not paired|permission/i.test(error.message)) {
-        status.textContent = 'จับคู่ BLE ไม่สำเร็จ ใช้ PIN ล่าสุดจาก Serial Monitor แล้วลองใหม่';
+        status.textContent = 'เชื่อมต่อ BLE ไม่สำเร็จ ลบการจับคู่ PlanKO Setup เดิมใน Windows แล้วเชื่อมต่อใหม่';
       } else {
         status.textContent = stage === 'รอผลจาก Gateway' ? error.message : `${stage}ไม่สำเร็จ · ${error.message}`;
       }
